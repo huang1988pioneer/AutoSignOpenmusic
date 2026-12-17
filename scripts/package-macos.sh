@@ -36,7 +36,7 @@ test -x "$contents/MacOS/OpenMusicFlow"
 test -x "$contents/MacOS/.playwright/node/darwin-${rid#osx-}/node"
 test -s "$contents/MacOS/.playwright/package/cli.js"
 for binary in OpenMusicFlow libcoreclr.dylib libAvaloniaNative.dylib; do
-  lipo -verify_arch "$arch" "$contents/MacOS/$binary"
+  lipo "$contents/MacOS/$binary" -verify_arch "$arch"
 done
 plutil -lint "$contents/Info.plist"
 codesign --force --deep --sign - --timestamp=none "$bundle"

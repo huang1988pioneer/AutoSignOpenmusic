@@ -22,12 +22,19 @@ try {
     if ([BitConverter]::ToUInt16($bytes, $pe + 24 + 68) -ne 2) { throw 'Expected Windows GUI subsystem' }
     $process = Start-Process -FilePath $exe -WorkingDirectory $root -PassThru
     try {
-        if (!$process.WaitForInputIdle(30000)) { throw 'GUI did not become ready' }
-        for ($i=0; $i -lt 60 -and !$process.HasExited -and !$process.MainWindowHandle; $i++) {
-            Start-Sleep -Milliseconds 250
+        # An idle message pump can precede the Avalonia main window. Refresh both
+        # properties until Win32 has given the app a visible, titled window.
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        do {
             $process.Refresh()
+            if ($process.HasExited) { throw "GUI exited during startup (code $($process.ExitCode))" }
+            if ($process.MainWindowHandle -ne [IntPtr]::Zero -and $process.MainWindowTitle -like 'OpenMusic Flow*') { break }
+            Start-Sleep -Milliseconds 250
+        } while ($timer.Elapsed.TotalSeconds -lt 45)
+        if ($process.MainWindowHandle -eq [IntPtr]::Zero -or $process.MainWindowTitle -notlike 'OpenMusic Flow*') {
+            throw "Main window missing after 45s (handle $($process.MainWindowHandle), title '$($process.MainWindowTitle)')"
         }
-        if ($process.HasExited -or $process.MainWindowTitle -notlike 'OpenMusic Flow*') { throw 'Main window missing' }
+        Write-Host "OpenMusic Flow main window ready in $($timer.ElapsedMilliseconds)ms"
         if (!$process.CloseMainWindow() -or !$process.WaitForExit(15000) -or $process.ExitCode -ne 0) {
             throw 'GUI failed to close cleanly'
         }
