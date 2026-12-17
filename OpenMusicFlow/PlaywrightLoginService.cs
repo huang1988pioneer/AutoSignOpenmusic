@@ -7,6 +7,7 @@ namespace OpenMusicFlow;
 internal interface ILoginCaptureService
 {
     Task<CapturedLogin> CaptureAsync(int accountNumber, string browser, IProgress<string> progress, CancellationToken cancellationToken);
+    Task<CapturedLogin> VerifyAsync(int accountNumber, string token, CancellationToken cancellationToken);
     Task InstallBrowserAsync(string browser, CancellationToken cancellationToken);
 }
 
@@ -22,6 +23,47 @@ internal sealed class CapturedLogin(int accountNumber, string token, string emai
 internal sealed class PlaywrightLoginService : ILoginCaptureService
 {
     internal const string BaseUrl = "https://www.openmusic.ai";
+
+    public async Task<CapturedLogin> VerifyAsync(int accountNumber, string token, CancellationToken cancellationToken)
+    {
+        _ = AccountProfile.SecretName(accountNumber);
+        using var validator = new OpenMusicTokenValidator();
+        try
+        {
+            var email = await validator.ValidateAsync(token, cancellationToken);
+            return new CapturedLogin(accountNumber, token, email);
+        }
+        catch (HttpRequestException)
+        {
+            throw new InvalidOperationException("OpenMusic 連線失敗，請確認網路後重新驗證。");
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new InvalidOperationException("OpenMusic 連線逾時，請稍後重新驗證。");
+        }
+    }
+
+    internal static string DescribeStep(IEnumerable<string> urls)
+    {
+        var message = "正在等待 OpenMusic 登入。請在剛開啟的視窗完成登入後，回到 OpenMusic 網站。";
+        foreach (var url in urls)
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var address) || address.Scheme != "https") continue;
+            var path = address.AbsolutePath.TrimEnd('/');
+            if (address.Host == "accounts.google.com" && path.EndsWith("/signin/rejected", StringComparison.Ordinal))
+                return "Google 已拒絕這個瀏覽器。請按「取消」，改用「一般瀏覽器」登入，或使用 OpenMusic 的 Email 和密碼。";
+            if (address.Host is not ("www.openmusic.ai" or "openmusic.ai")) continue;
+            message = path switch
+            {
+                "/register/verification" => "目前在註冊驗證頁。填入驗證碼後按 Activate Account。已有帳號請回登入頁按 Sign In。",
+                "/register" => "目前在註冊頁。要更新既有帳號，請選 Sign In 回到登入頁。",
+                "/reset-password" => "目前在重設密碼頁。若顯示 Account password not set，請取消後改用一般瀏覽器，以原本的登入方式登入。",
+                "/login" => "請輸入 OpenMusic 的 Email 和密碼，按 Sign In。若使用 Google，請按「取消」後改選「一般瀏覽器」。",
+                _ => "已回到 OpenMusic，仍在等待登入。若網頁顯示 Sign In，請完成登入。"
+            };
+        }
+        return message;
+    }
 
     public async Task<CapturedLogin> CaptureAsync(int accountNumber, string browser, IProgress<string> progress,
         CancellationToken cancellationToken)
@@ -39,6 +81,8 @@ internal sealed class PlaywrightLoginService : ILoginCaptureService
             token.ThrowIfCancellationRequested();
             progress.Report("正在開啟獨立瀏覽器。請在 OpenMusic 官網完成登入與驗證。");
             var browserType = browser == "firefox" ? playwright.Firefox : playwright.Chromium;
+            if (browser is "firefox" or "chromium" && !File.Exists(browserType.ExecutablePath))
+                throw new InvalidOperationException($"尚未安裝 Playwright 的 {browserType.Name}。請按「安裝瀏覽器」，或改選「一般瀏覽器」使用平常的瀏覽器。");
             session = await browserType.LaunchAsync(new BrowserTypeLaunchOptions
             {
                 Headless = false,
@@ -62,40 +106,7 @@ internal sealed class PlaywrightLoginService : ILoginCaptureService
                 progress.Report("官網載入較慢；你可以在瀏覽器重新整理並完成登入。");
             }
 
-            using var validator = new OpenMusicTokenValidator();
-            while (true)
-            {
-                token.ThrowIfCancellationRequested();
-                if (!session.IsConnected || context.Pages.Count == 0)
-                    throw new InvalidOperationException("瀏覽器已關閉，尚未取得有效登入狀態。請重新開始登入。");
-                // The context is new for every account. Never read the user's normal browser profile.
-                var cookies = await context.CookiesAsync([BaseUrl]).WaitAsync(token);
-                var accessToken = cookies.FirstOrDefault(cookie => cookie.Name == "OPENMUSIC_ACCESS_TOKEN" &&
-                    (cookie.Domain.TrimStart('.') is "openmusic.ai" or "www.openmusic.ai"))?.Value;
-                if (!string.IsNullOrWhiteSpace(accessToken))
-                {
-                    progress.Report("已偵測登入 Cookie，正在確認 OpenMusic 帳號身分…");
-                    try
-                    {
-                        var email = await validator.ValidateAsync(accessToken, token);
-                        return new CapturedLogin(accountNumber, accessToken, email);
-                    }
-                    catch (InvalidOperationException)
-                    {
-                        progress.Report("已偵測 Cookie，但尚未通過帳號驗證。請完成登入並停留在 OpenMusic 網站。");
-                    }
-                    catch (HttpRequestException)
-                    {
-                        progress.Report("暫時無法連線驗證帳號，正在重試…");
-                    }
-                    catch (OperationCanceledException) when (!token.IsCancellationRequested)
-                    {
-                        progress.Report("帳號驗證連線逾時，正在重試…");
-                    }
-                    await Task.Delay(TimeSpan.FromSeconds(4), token);
-                }
-                await Task.Delay(TimeSpan.FromSeconds(1), token);
-            }
+            return await WaitForLoginAsync(context, accountNumber, progress, token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -111,6 +122,53 @@ internal sealed class PlaywrightLoginService : ILoginCaptureService
             if (session is not null)
                 try { await session.CloseAsync(); }
                 catch (PlaywrightException) { }
+        }
+    }
+
+    internal static async Task<CapturedLogin> WaitForLoginAsync(IBrowserContext context, int accountNumber,
+        IProgress<string> progress, CancellationToken token)
+    {
+        using var validator = new OpenMusicTokenValidator();
+        string? previousStep = null;
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            if (context.Browser?.IsConnected == false || context.Pages.Count == 0)
+                throw new InvalidOperationException("瀏覽器已關閉，尚未取得有效登入狀態。請重新開始登入。");
+            // The context is new for every account. Never read the user's normal browser profile.
+            var cookies = await context.CookiesAsync([BaseUrl]).WaitAsync(token);
+            var accessToken = cookies.FirstOrDefault(cookie => cookie.Name == "OPENMUSIC_ACCESS_TOKEN" &&
+                (cookie.Domain.TrimStart('.') is "openmusic.ai" or "www.openmusic.ai"))?.Value;
+            if (string.IsNullOrWhiteSpace(accessToken))
+            {
+                var step = DescribeStep(context.Pages.Select(p => p.Url));
+                if (step != previousStep) progress.Report(step);
+                previousStep = step;
+            }
+            else
+            {
+                previousStep = null;
+                progress.Report("已偵測登入 Cookie，正在確認 OpenMusic 帳號身分…");
+                try
+                {
+                    var email = await validator.ValidateAsync(accessToken, token);
+                    return new CapturedLogin(accountNumber, accessToken, email);
+                }
+                catch (InvalidOperationException)
+                {
+                    progress.Report("已偵測 Cookie，但尚未通過帳號驗證。請完成登入並停留在 OpenMusic 網站。");
+                }
+                catch (HttpRequestException)
+                {
+                    progress.Report("暫時無法連線驗證帳號，正在重試…");
+                }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                {
+                    progress.Report("帳號驗證連線逾時，正在重試…");
+                }
+                await Task.Delay(TimeSpan.FromSeconds(4), token);
+            }
+            await Task.Delay(TimeSpan.FromSeconds(1), token);
         }
     }
 

@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="OpenMusicFlow.MainWindow"
         Width="1160" Height="840" MinWidth="960" MinHeight="680"
+        Icon="/Assets/OpenMusicFlow.png"
         Title="OpenMusic Flow — 自動簽到控制台"
         FontFamily="avares://Avalonia.Fonts.Inter/Assets#Inter, Microsoft JhengHei, PingFang TC, Noto Sans CJK TC"
         WindowStartupLocation="CenterScreen" Background="#F6F7FB">
@@ -46,7 +47,10 @@
     <Border Background="#241D29" Padding="22,30,22,22">
       <Grid RowDefinitions="Auto,Auto,*,Auto">
         <StackPanel Spacing="8">
-          <TextBlock Text="OpenMusic Flow" FontSize="22" FontWeight="Bold" Foreground="White" />
+          <StackPanel Orientation="Horizontal" Spacing="6" Margin="-5,0,0,0">
+            <Image Source="/Assets/OpenMusicFlow.png" Width="42" Height="42" />
+            <TextBlock Text="OpenMusic Flow" FontSize="17" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+          </StackPanel>
           <TextBlock Text="自動簽到控制台" Foreground="#C6BDCB" />
           <Border Background="#F0835B" Width="32" Height="3" HorizontalAlignment="Left" Margin="0,12,0,16" />
         </StackPanel>
@@ -190,16 +194,22 @@
             <StackPanel Spacing="6">
               <TextBlock Classes="eyebrow" Text="BROWSER SIGN IN" />
               <TextBlock Classes="title" Text="更新登入狀態" />
-              <TextBlock Classes="muted" Text="在瀏覽器登入 OpenMusic，取得有效 Token 並同步到 GitHub。" TextWrapping="Wrap" />
+              <TextBlock Classes="muted" Text="使用 Google 或 Apple 登入時，請選「一般瀏覽器」。" TextWrapping="Wrap" />
             </StackPanel>
             <Border Classes="panel">
               <StackPanel Spacing="16">
+                <StackPanel Orientation="Horizontal" Spacing="22">
+                  <RadioButton x:Name="ManualMode" GroupName="LoginMethod" IsChecked="True" IsCheckedChanged="LoginMethod_OnChanged">一般瀏覽器（Google、Apple）</RadioButton>
+                  <RadioButton x:Name="AutomaticMode" GroupName="LoginMethod">獨立瀏覽器（Email 登入）</RadioButton>
+                </StackPanel>
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
                   <StackPanel Spacing="7">
                     <TextBlock Text="帳號槽位" FontWeight="SemiBold" />
                     <ComboBox x:Name="AccountComboBox" SelectionChanged="AccountComboBox_OnSelectionChanged" />
                   </StackPanel>
-                  <StackPanel Grid.Column="1" Spacing="7">
+                  <Button x:Name="OpenBrowserButton" Grid.Column="1" Classes="primary" VerticalAlignment="Bottom"
+                          IsVisible="{Binding #ManualMode.IsChecked}" Click="OpenMusicButton_OnClick">開啟一般瀏覽器登入</Button>
+                  <StackPanel Grid.Column="1" Spacing="7" IsVisible="{Binding #AutomaticMode.IsChecked}">
                     <TextBlock Text="登入瀏覽器" FontWeight="SemiBold" />
                     <ComboBox x:Name="BrowserComboBox" SelectionChanged="BrowserComboBox_OnSelectionChanged" />
                   </StackPanel>
@@ -211,21 +221,27 @@
                     <TextBlock x:Name="SecretNameText" FontSize="13" TextWrapping="Wrap" />
                   </StackPanel>
                 </Border>
-                <StackPanel Spacing="8">
-                  <TextBlock Text="1　開啟獨立瀏覽器，登入這個槽位對應的 OpenMusic 帳號。" TextWrapping="Wrap" />
-                  <TextBlock Text="2　工具偵測 Cookie 並驗證帳號；成功後自動關閉登入視窗。" TextWrapping="Wrap" />
-                  <TextBlock Text="3　將 Token 寫入上方 GitHub Secret，供排程執行簽到。" TextWrapping="Wrap" />
+                <StackPanel Spacing="10" IsVisible="{Binding #ManualMode.IsChecked}">
+                  <TextBlock Text="請在一般瀏覽器登入 OpenMusic，再把自己的 OPENMUSIC_ACCESS_TOKEN 值貼到下方。工具不會自動讀取一般瀏覽器。" TextWrapping="Wrap" />
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <TextBox x:Name="ManualToken" PasswordChar="●" IsUndoEnabled="False" TextChanged="ManualToken_OnChanged"
+                             Watermark="只貼 OpenMusic Token，請勿輸入密碼或驗證碼" AutomationProperties.Name="OpenMusic 登入 Token" />
+                    <Button x:Name="VerifyManualButton" Grid.Column="1" Classes="primary" Click="VerifyManualButton_OnClick">驗證帳號</Button>
+                  </Grid>
+                  <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="驗證只會連線至 OpenMusic。請核對 Email 和上方目的地，再按「寫入 GitHub Secret」。切勿分享 Token 或含有 Token 的截圖。" />
                 </StackPanel>
-                <CheckBox x:Name="AutoUploadCheckBox" IsChecked="True">
-                  <TextBlock Text="登入成功後自動寫入 GitHub Secret（更新同名項目）" TextWrapping="Wrap" />
-                </CheckBox>
-                <WrapPanel>
-                  <Button x:Name="StartLoginButton" Classes="primary" Click="StartLoginButton_OnClick" Margin="0,0,8,8">開始登入並擷取</Button>
-                  <Button x:Name="InstallBrowserButton" Click="InstallBrowserButton_OnClick" Margin="0,0,8,8">安裝瀏覽器</Button>
-                  <Button Click="OpenMusicButton_OnClick" Margin="0,0,0,8">開啟 OpenMusic</Button>
-                </WrapPanel>
-                <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap"
-                           Text="Chrome／Edge 使用已安裝版本；Chromium／Firefox 可按「安裝瀏覽器」下載。Google、Apple 與驗證碼由你在官網完成。" />
+                <StackPanel Spacing="10" IsVisible="{Binding #AutomaticMode.IsChecked}">
+                  <TextBlock Text="在工具開啟的獨立視窗使用 OpenMusic 的 Email 和密碼登入。驗證成功後，這個視窗會自動關閉。" TextWrapping="Wrap" />
+                  <CheckBox x:Name="AutoUploadCheckBox" IsChecked="True">
+                    <TextBlock Text="登入成功後自動寫入 GitHub Secret（更新同名項目）" TextWrapping="Wrap" />
+                  </CheckBox>
+                  <WrapPanel>
+                    <Button x:Name="StartLoginButton" Classes="primary" Click="StartLoginButton_OnClick" Margin="0,0,8,0">開始登入並擷取</Button>
+                    <Button x:Name="InstallBrowserButton" Click="InstallBrowserButton_OnClick">安裝瀏覽器</Button>
+                  </WrapPanel>
+                  <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                             Text="Chrome 和 Edge 使用本機版本。Chromium 和 Firefox 需要另裝 Playwright 版本，與平常的瀏覽器分開。" />
+                </StackPanel>
               </StackPanel>
             </Border>
             <Border Classes="panel">

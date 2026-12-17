@@ -44,6 +44,7 @@ public partial class MainWindow : Window
         BuildAliasList();
         UpdateAccountChoices();
         _ready = true;
+        ClearCapturedLogin();
         UpdateLoginTarget();
         if (warnings.Count > 0) SetStatus(string.Join(Environment.NewLine, warnings), isError: true);
     }
@@ -52,6 +53,7 @@ public partial class MainWindow : Window
     {
         _closed = true;
         _captured = null;
+        ManualToken.Text = null;
         _lifetime.Cancel();
         _lifetime.Dispose();
         base.OnClosed(e);
@@ -296,9 +298,46 @@ public partial class MainWindow : Window
     private void ClearCapturedLogin()
     {
         _captured = null;
+        ManualToken.Text = null;
         CapturedAccountText.Text = "尚未取得登入狀態";
-        LoginStatusText.Text = "Token 僅暫存在記憶體。請為目前選定帳號重新登入。";
+        LoginStatusText.Text = ManualMode.IsChecked == true
+            ? "請在一般瀏覽器登入後，貼入 OpenMusic Token 並驗證。"
+            : "Token 僅暫存在記憶體。請為目前選定帳號重新登入。";
         UpdateLoginButtons();
+    }
+
+    private void LoginMethod_OnChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_ready) ClearCapturedLogin();
+    }
+
+    private void ManualToken_OnChanged(object? sender, TextChangedEventArgs e)
+    {
+        if (!_ready || _closed || string.IsNullOrEmpty(ManualToken.Text)) return;
+        _captured = null;
+        CapturedAccountText.Text = "尚未驗證";
+        LoginStatusText.Text = "請按「驗證帳號」確認身分，再寫入 GitHub。";
+        UpdateLoginButtons();
+    }
+
+    private void VerifyManualButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (_busy || ManualMode.IsChecked != true) return;
+        var value = ManualToken.Text?.Trim() ?? "";
+        var account = SelectedAccount;
+        ClearCapturedLogin();
+        RunOperation("正在向 OpenMusic 驗證帳號…", async cancellation =>
+        {
+            if (value.Length < 10 || value.Contains('@') || value.StartsWith("OPENMUSIC_ACCESS_TOKEN=", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("請只貼入 OpenMusic 的 Token 值，請勿輸入帳密、驗證碼或整段 Cookie。");
+            OpenMusicTokenValidator.ValidateCookieValue(value);
+            var captured = await _login.VerifyAsync(account, value, cancellation);
+            cancellation.ThrowIfCancellationRequested();
+            _captured = captured;
+            CapturedAccountText.Text = $"帳號 {account:00} · {captured.Email}";
+            SetStatus($"已驗證帳號 {account:00}。請核對 Email 和儲存庫，再按「寫入 GitHub Secret」。", LoginStatusText);
+            UploadSecretButton.BringIntoView();
+        }, LoginStatusText);
     }
 
     private void UpdateLoginTarget()
@@ -318,7 +357,7 @@ public partial class MainWindow : Window
 
     private void StartLoginButton_OnClick(object? sender, RoutedEventArgs e)
     {
-        if (_busy) return;
+        if (_busy || AutomaticMode.IsChecked != true) return;
         ClearCapturedLogin();
         var account = SelectedAccount;
         var browser = SelectedBrowser;
@@ -353,7 +392,7 @@ public partial class MainWindow : Window
     private async Task UploadCapturedAsync(string repository, CancellationToken cancellation)
     {
         var captured = _captured;
-        if (captured is null || captured.AccountNumber != SelectedAccount)
+        if (captured is null || captured.AccountNumber != SelectedAccount || !string.IsNullOrEmpty(ManualToken.Text))
             throw new InvalidOperationException("請先完成目前帳號的登入擷取。");
         SetStatus($"正在將帳號 {captured.AccountNumber:00} 寫入 {repository}…", LoginStatusText);
         await _github.SetAccessTokenAsync(repository, captured.AccountNumber, captured.AccessToken, cancellation);
@@ -399,7 +438,12 @@ public partial class MainWindow : Window
     private void OpenActionsButton_OnClick(object? sender, RoutedEventArgs e) => OpenRepositoryPage("/actions/workflows/autosign.yml");
     private void OpenSecretsButton_OnClick(object? sender, RoutedEventArgs e) => OpenRepositoryPage("/settings/secrets/actions");
     private void OpenMusicButton_OnClick(object? sender, RoutedEventArgs e) =>
-        RunOperation("正在開啟網站…", async _ => await OpenUrlAsync(PlaywrightLoginService.BaseUrl));
+        RunOperation("正在開啟網站…", async _ =>
+        {
+            ClearCapturedLogin();
+            await OpenUrlAsync(PlaywrightLoginService.BaseUrl + "/login");
+            SetStatus("請在一般瀏覽器完成登入。回到此處貼入 OpenMusic Token 後按「驗證帳號」。", LoginStatusText);
+        }, LoginStatusText);
 
     private void OpenRepositoryPage(string path) =>
         RunOperation("正在開啟 GitHub…", async cancellation =>
@@ -457,7 +501,8 @@ public partial class MainWindow : Window
         foreach (var control in new Control[] { RepositoryTextBox, DetectRepositoryButton, CheckConnectionButton,
                      SaveSettingsButton, TriggerClaimButton, RefreshDashboardButton, OpenActionsButton, OpenSecretsButton,
                      PointsPerClaimInput, SaveAliasesButton, AliasListPanel, AccountComboBox, BrowserComboBox,
-                     AutoUploadCheckBox, StartLoginButton })
+                     AutoUploadCheckBox, StartLoginButton, ManualMode, AutomaticMode, ManualToken,
+                     VerifyManualButton, OpenBrowserButton })
             control.IsEnabled = !busy;
         BusyIndicator.IsVisible = busy;
         CancelOperationButton.IsVisible = busy;

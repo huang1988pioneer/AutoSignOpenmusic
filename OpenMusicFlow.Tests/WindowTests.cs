@@ -20,6 +20,48 @@ public class TestAppBuilder
 public class WindowTests
 {
     [AvaloniaFact]
+    public async Task ManualLoginRequiresExplicitUploadAndClearsInputOnSlotChange()
+    {
+        using var fixture = new WindowFixture();
+        fixture.Click("LoginNavButton");
+        fixture.Get<TextBox>("RepositoryTextBox").Text = "demo/music";
+        Assert.True(fixture.Get<RadioButton>("ManualMode").IsChecked);
+        var input = fixture.Get<TextBox>("ManualToken");
+        Assert.False(input.IsUndoEnabled);
+        Assert.NotEqual('\0', input.PasswordChar);
+        input.Text = "discard-this";
+        fixture.Get<ComboBox>("AccountComboBox").SelectedIndex = 1;
+        Assert.True(string.IsNullOrEmpty(input.Text));
+        input.Text = "test-only-cookie";
+        fixture.Click("VerifyManualButton");
+        await fixture.Window.CurrentOperation;
+        Assert.True(string.IsNullOrEmpty(input.Text));
+        Assert.Null(fixture.GitHub.Upload);
+        Assert.Contains("test2@example.test", fixture.Get<TextBlock>("CapturedAccountText").Text);
+        Assert.DoesNotContain("test-only-cookie", fixture.Get<TextBlock>("OperationStatusText").Text);
+        fixture.Click("UploadSecretButton");
+        await fixture.Window.CurrentOperation;
+        Assert.Equal(("demo/music", 2, "test-only-cookie"), fixture.GitHub.Upload);
+    }
+
+    [AvaloniaFact]
+    public async Task ManualEditAfterVerificationPreventsStaleUpload()
+    {
+        using var fixture = new WindowFixture();
+        fixture.Click("LoginNavButton");
+        Assert.True(fixture.Get<RadioButton>("ManualMode").IsChecked);
+        var input = fixture.Get<TextBox>("ManualToken");
+        input.Text = "test-only-cookie";
+        fixture.Click("VerifyManualButton");
+        await fixture.Window.CurrentOperation;
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(fixture.Get<Button>("UploadSecretButton").IsEnabled);
+        input.Text = "second-cookie";
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(fixture.Get<Button>("UploadSecretButton").IsEnabled);
+    }
+
+    [AvaloniaFact]
     public async Task LoginUploadsToSelectedSlotAndClearsWhenAccountChanges()
     {
         using var fixture = new WindowFixture();
@@ -28,6 +70,7 @@ public class WindowTests
         fixture.Click("LoginNavButton");
         fixture.Get<ComboBox>("AccountComboBox").SelectedIndex = 32;
         Assert.Equal("OPENMUSIC_ACCESS_TOKEN33", fixture.Get<TextBlock>("SecretNameText").Text);
+        fixture.Get<RadioButton>("AutomaticMode").IsChecked = true;
         fixture.Click("StartLoginButton");
         await window.CurrentOperation;
         Assert.Equal(("demo/music", 33, "test-only-cookie"), fixture.GitHub.Upload);
@@ -45,6 +88,7 @@ public class WindowTests
         using var fixture = new WindowFixture();
         fixture.Login.WaitForCancellation = true;
         fixture.Get<TextBox>("RepositoryTextBox").Text = "demo/music";
+        fixture.Get<RadioButton>("AutomaticMode").IsChecked = true;
         fixture.Click("StartLoginButton");
         Assert.False(fixture.Get<ComboBox>("AccountComboBox").IsEnabled);
         Assert.False(fixture.Get<TextBox>("RepositoryTextBox").IsEnabled);
@@ -61,6 +105,7 @@ public class WindowTests
         using var fixture = new WindowFixture();
         fixture.GitHub.FailUpload = true;
         fixture.Get<TextBox>("RepositoryTextBox").Text = "demo/music";
+        fixture.Get<RadioButton>("AutomaticMode").IsChecked = true;
         fixture.Click("StartLoginButton");
         await fixture.Window.CurrentOperation;
         Assert.Contains("測試：寫入失敗", fixture.Get<TextBlock>("LoginStatusText").Text);
@@ -76,6 +121,7 @@ public class WindowTests
     {
         using var fixture = new WindowFixture();
         fixture.Get<CheckBox>("AutoUploadCheckBox").IsChecked = false;
+        fixture.Get<RadioButton>("AutomaticMode").IsChecked = true;
         fixture.Click("StartLoginButton");
         await fixture.Window.CurrentOperation;
         Assert.Null(fixture.GitHub.Upload);
@@ -149,6 +195,8 @@ public class WindowTests
 
     private sealed class FakeLogin : ILoginCaptureService
     {
+        public Task<CapturedLogin> VerifyAsync(int accountNumber, string token, CancellationToken cancellationToken) =>
+            Task.FromResult(new CapturedLogin(accountNumber, token, $"test{accountNumber}@example.test"));
         public bool WaitForCancellation;
         public async Task<CapturedLogin> CaptureAsync(int accountNumber, string browser, IProgress<string> progress, CancellationToken cancellationToken)
         {

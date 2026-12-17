@@ -2,7 +2,7 @@
 
 使用 **Avalonia + Playwright .NET** 管理 [OpenMusic AI](https://www.openmusic.ai/) 登入狀態，並透過 GitHub Actions 自動簽到領取獎賞點數。
 簽到與領獎**只在 GitHub Actions 執行**（官方 HTTP API，非瀏覽器模擬）。
-本機桌面工具會開啟獨立瀏覽器，讓使用者自行登入；驗證取得的 Cookie 後，可直接寫入 GitHub Actions Secrets。工具不儲存密碼或 Token 到設定檔。帳號 1 用 `OPENMUSIC_ACCESS_TOKEN`，帳號 2–33 用 `OPENMUSIC_ACCESS_TOKEN2` … `OPENMUSIC_ACCESS_TOKEN33`。沒設的編號會自動略過。
+桌面工具提供一般瀏覽器手動驗證與獨立瀏覽器登入兩種方式。驗證成功後可將對應帳號的登入資料寫入 GitHub Actions Secrets。工具不儲存密碼或 Token 到設定檔。帳號 1 用 `OPENMUSIC_ACCESS_TOKEN`，帳號 2–33 用 `OPENMUSIC_ACCESS_TOKEN2` … `OPENMUSIC_ACCESS_TOKEN33`。沒設的編號會自動略過。
 
 ## 原理（已逆向驗證）
 
@@ -56,7 +56,7 @@ workflow 只會對有設 Secret 的編號開 job（帳號 1 = `OPENMUSIC_ACCESS_
 
 - **簽到總覽**：手動觸發 workflow、查詢各帳號結果、連續成功日與成功／失敗時間。以台北日期統計最近 100 次執行，點數為「成功日數 × 設定點數」的估算，並非各帳號的實際餘額。
 - **帳號設定**：管理、搜尋 33 個槽位的別名與 Email，並直接跳至對應帳號登入。
-- **更新登入狀態**：Playwright 開啟 Chrome、Edge、Chromium 或 Firefox；登入後自動取得 `OPENMUSIC_ACCESS_TOKEN`，用這一個 Cookie 呼叫官網的 user API 驗證身分，再寫入所選 GitHub Secret。
+- **更新登入狀態** 使用 OpenMusic 的帳號 API 驗證身分。預設採用一般瀏覽器，也可以使用獨立瀏覽器擷取登入狀態。
 
 已知帳號對應：
 
@@ -88,15 +88,18 @@ dotnet run --project OpenMusicFlow/OpenMusicFlow.csproj -c Release
 ```
 
 1. 上方輸入自己的 `owner/repository` 或 GitHub 儲存庫網址，按「檢查連線」及「儲存設定」。從 checkout 啟動時也可按「自動偵測」；發布後的程式可使用已儲存的儲存庫設定。
-2. 在「帳號設定」編輯標籤並儲存，再到「更新登入狀態」選擇帳號槽位及瀏覽器。
-3. Chrome／Edge 使用電腦既有版本；Chromium／Firefox 首次使用時按「安裝瀏覽器」。不需要另裝 Node.js 或 Python 來使用桌面登入功能。
-4. 核對畫面上的儲存庫與 Secret 名稱。預設勾選「登入成功後自動寫入 GitHub Secret」，同名 Secret 會被更新；取消勾選可先擷取，再手動按「寫入 GitHub Secret」。
-5. 按「開始登入並擷取」，在開啟的官網視窗自行完成 Email、Google 或 Apple 登入與驗證。工具等待最多 10 分鐘，驗證成功後會關閉這次登入視窗。登入供應商若拒絕某個自動化瀏覽器，可切換瀏覽器或改用官網 Email 登入。
-6. 畫面顯示登入 Email 與 Secret 寫入成功後，可到「簽到總覽」立即執行。
+2. 在「帳號設定」編輯標籤並儲存，再到「更新登入狀態」選擇帳號槽位，核對儲存庫與 Secret 名稱。
+3. **Google 或 Apple 登入**請選「一般瀏覽器」，按「開啟一般瀏覽器登入」。這會使用系統預設瀏覽器。也可以在常用瀏覽器開啟 [OpenMusic 登入頁](https://www.openmusic.ai/login)。登入後，在本機工具貼入自己的 `OPENMUSIC_ACCESS_TOKEN` 值，按「驗證帳號」。核對 Email 與目的地後，按「寫入 GitHub Secret」。此模式不會自動讀取瀏覽器資料或自動上傳。
+4. **OpenMusic Email 登入**可改選「獨立瀏覽器」。Chrome／Edge 使用本機版本，Chromium／Firefox 的 Playwright 版本首次使用需按「安裝瀏覽器」。確認是否勾選自動寫入，再按「開始登入並擷取」。工具等待最多 10 分鐘，每次使用全新的工作階段，驗證成功會關閉該視窗。
+5. 看到寫入成功後，可在「簽到總覽」按「立即執行簽到」。
 
-每次登入建立全新的瀏覽器工作階段，帳號之間不共用 Cookie，也不讀取日常瀏覽器的個人設定檔。Token 僅暫存在記憶體；切換帳號／瀏覽器、取消或關閉工具會清除。寫入 Secrets 透過 `gh secret set` 的標準輸入傳遞，不把 Token 放在命令列參數或操作紀錄。上傳失敗時可以重試；請勿在 Secret 更新成功前關閉工具。
+若頁面顯示「Finish Registration」，目前仍在註冊流程。已有帳號請回登入頁。若出現「Account password not set」或 Google 拒絕該視窗，請使用一般瀏覽器以原登入方式登入。請勿將 Google 密碼、驗證碼或完整 Cookie 貼進工具，也不要在訊息或截圖中分享登入資料。
+
+Token 僅暫存在記憶體；切換帳號／瀏覽器、取消或關閉工具會清除。寫入 Secrets 透過 `gh secret set` 的標準輸入傳遞，不把 Token 放在命令列參數或操作紀錄。上傳失敗時可以重試；請勿在 Secret 更新成功前關閉工具。
 
 本機設定檔位於系統 ApplicationData 下的 `OpenMusicFlow/settings.json` 與 `accounts.json`（Windows：`%APPDATA%\OpenMusicFlow`），只包含儲存庫、瀏覽器選擇、估算參數、別名與 Email。舊版帳號標籤可直接沿用。
+
+在 macOS 執行 `./scripts/package-macos.sh` 可為目前的 Mac 建立自包含的 `artifacts/OpenMusic Flow.app`，內含圖示、.NET 執行階段與 Playwright 驅動程式。套件使用本機臨時簽署，沒有 Apple 公證。請從 Finder 開啟完整的 App。若要重建，請指定新的輸出目錄，例如 `./scripts/package-macos.sh artifacts/v2`。
 
 發布 Windows x64（目標電腦需 .NET 8 Runtime）：
 
@@ -104,7 +107,7 @@ dotnet run --project OpenMusicFlow/OpenMusicFlow.csproj -c Release
 dotnet publish OpenMusicFlow/OpenMusicFlow.csproj -c Release -r win-x64 --self-contained false -o artifacts/OpenMusicFlow-win-x64
 ```
 
-發布時需保留整個輸出資料夾，包含 Playwright 的 `.playwright` 驅動目錄。macOS／Linux 可分別改用對應 RID；Chromium／Firefox 仍需在目標電腦安裝。
+發布時需保留整個輸出資料夾，包含 Playwright 的 `.playwright` 驅動目錄。Linux 可改用對應 RID。獨立瀏覽器模式的 Chromium／Firefox 仍需在目標電腦安裝。
 
 ## 單元測試
 
