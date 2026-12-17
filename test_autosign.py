@@ -84,7 +84,7 @@ OVERRIDE_ENV = dict(BASE_ENV, CHECKIN_ENDPOINT="POST common-api/v1/checkin")
 def ok_user():
     return {"code": 200, "message": "success",
             "data": {"user": {"email": "a@b.c", "id": 1},
-                     "user_credit_balances": [{"balance": 10}, {"balance": 5}]}}
+                     "permissions_quota": [{"remaining": 50}], "user_credit_balances": [{"credits": 100}]}}
 
 
 def ok_checkin(today=False, activity_id=42, *, can_check_in=None, completed=False):

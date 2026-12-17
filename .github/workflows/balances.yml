@@ -1,0 +1,64 @@
+name: OpenMusic balance inquiry
+
+on:
+  workflow_dispatch:
+    inputs:
+      public_key:
+        description: One-time RSA public key from OpenMusic Flow
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  balances:
+    if: github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Test sidebar conversion and account selection
+        run: python3 -m unittest test_balances
+      - name: Read remaining credits and encrypt for the requesting app
+        env:
+          REPORT_PUBLIC_KEY: ${{ inputs.public_key }}
+          OPENMUSIC_SESSION_ID: ${{ secrets.OPENMUSIC_SESSION_ID }}
+          TOKEN_1: ${{ secrets.OPENMUSIC_ACCESS_TOKEN }}
+          TOKEN_2: ${{ secrets.OPENMUSIC_ACCESS_TOKEN2 }}
+          TOKEN_3: ${{ secrets.OPENMUSIC_ACCESS_TOKEN3 }}
+          TOKEN_4: ${{ secrets.OPENMUSIC_ACCESS_TOKEN4 }}
+          TOKEN_5: ${{ secrets.OPENMUSIC_ACCESS_TOKEN5 }}
+          TOKEN_6: ${{ secrets.OPENMUSIC_ACCESS_TOKEN6 }}
+          TOKEN_7: ${{ secrets.OPENMUSIC_ACCESS_TOKEN7 }}
+          TOKEN_8: ${{ secrets.OPENMUSIC_ACCESS_TOKEN8 }}
+          TOKEN_9: ${{ secrets.OPENMUSIC_ACCESS_TOKEN9 }}
+          TOKEN_10: ${{ secrets.OPENMUSIC_ACCESS_TOKEN10 }}
+          TOKEN_11: ${{ secrets.OPENMUSIC_ACCESS_TOKEN11 }}
+          TOKEN_12: ${{ secrets.OPENMUSIC_ACCESS_TOKEN12 }}
+          TOKEN_13: ${{ secrets.OPENMUSIC_ACCESS_TOKEN13 }}
+          TOKEN_14: ${{ secrets.OPENMUSIC_ACCESS_TOKEN14 }}
+          TOKEN_15: ${{ secrets.OPENMUSIC_ACCESS_TOKEN15 }}
+          TOKEN_16: ${{ secrets.OPENMUSIC_ACCESS_TOKEN16 }}
+          TOKEN_17: ${{ secrets.OPENMUSIC_ACCESS_TOKEN17 }}
+          TOKEN_18: ${{ secrets.OPENMUSIC_ACCESS_TOKEN18 }}
+          TOKEN_19: ${{ secrets.OPENMUSIC_ACCESS_TOKEN19 }}
+          TOKEN_20: ${{ secrets.OPENMUSIC_ACCESS_TOKEN20 }}
+          TOKEN_21: ${{ secrets.OPENMUSIC_ACCESS_TOKEN21 }}
+          TOKEN_22: ${{ secrets.OPENMUSIC_ACCESS_TOKEN22 }}
+          TOKEN_23: ${{ secrets.OPENMUSIC_ACCESS_TOKEN23 }}
+          TOKEN_24: ${{ secrets.OPENMUSIC_ACCESS_TOKEN24 }}
+          TOKEN_25: ${{ secrets.OPENMUSIC_ACCESS_TOKEN25 }}
+          TOKEN_26: ${{ secrets.OPENMUSIC_ACCESS_TOKEN26 }}
+          TOKEN_27: ${{ secrets.OPENMUSIC_ACCESS_TOKEN27 }}
+          TOKEN_28: ${{ secrets.OPENMUSIC_ACCESS_TOKEN28 }}
+          TOKEN_29: ${{ secrets.OPENMUSIC_ACCESS_TOKEN29 }}
+          TOKEN_30: ${{ secrets.OPENMUSIC_ACCESS_TOKEN30 }}
+          TOKEN_31: ${{ secrets.OPENMUSIC_ACCESS_TOKEN31 }}
+          TOKEN_32: ${{ secrets.OPENMUSIC_ACCESS_TOKEN32 }}
+          TOKEN_33: ${{ secrets.OPENMUSIC_ACCESS_TOKEN33 }}
+          OPENMUSIC_COOKIES: ${{ secrets.OPENMUSIC_COOKIES }}
+          OPENMUSIC_EMAIL: ${{ secrets.OPENMUSIC_EMAIL }}
+        run: python3 balances.py

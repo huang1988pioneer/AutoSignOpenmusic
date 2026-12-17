@@ -350,12 +350,35 @@ def activity_id_from_status(data):
     return None
 
 
-def summarize_user(data):
+def credit_units(data):
+    """OpenMusic sidebar: first quota + first credit balance, in tenths of a point."""
     if not isinstance(data, dict):
+        return None
+    total = 0
+    known = False
+    for key, field in (("permissions_quota", "remaining"), ("user_credit_balances", "credits")):
+        rows = data.get(key)
+        if rows is None:
+            continue
+        if not isinstance(rows, list):
+            return None
+        if not rows:
+            continue
+        raw = rows[0].get(field) if isinstance(rows[0], dict) else None
+        if isinstance(raw, str) and raw.isascii() and raw.isdigit() and len(raw) <= 12:
+            raw = int(raw)
+        if type(raw) is not int or raw < 0:
+            return None
+        total += raw
+        known = True
+    return total if known else None
+
+
+def summarize_user(data):
+    units = credit_units(data)
+    if units is None:
         return "credits unknown"
-    balances = data.get("user_credit_balances") or []
-    total = sum(b.get("balance", 0) for b in balances if isinstance(b, dict))
-    return f"credits={total} buckets={len(balances)}"
+    return f"credits={units // 10}" + (f".{units % 10}" if units % 10 else "")
 
 
 EXPIRED_HINT = ("hint: cookie/session expired — update OPENMUSIC_ACCESS_TOKEN "
@@ -418,6 +441,10 @@ def run(args, env=os.environ):
         if rc:
             return rc
 
+    def describe(data):
+        # The repository and its Actions logs and job summaries can be public.
+        return "credits private" if env.get("GITHUB_ACTIONS") else summarize_user(data)
+
     state = {}
 
     def load_state():
@@ -433,7 +460,7 @@ def run(args, env=os.environ):
             print(f"USER FETCH FAILED code={e.code}")
             return ("user fetch failed", 2) if cookies else (None, 1)
         state["user"] = user
-        print("USER", summarize_user(user))
+        print("USER", describe(user))
         user_email = (user.get("user") or {}).get("email") if isinstance(user, dict) else None
         if not user_email and cookies and not (
                 isinstance(user, dict) and (user.get("user") or {}).get("id")):
@@ -493,7 +520,7 @@ def run(args, env=os.environ):
         return 0
 
     already = [int(x) for x in env.get("ALREADY_CLAIMED_CODES", "").split(",") if x.strip().isdigit()]
-    before = summarize_user(user)
+    before = describe(user)
 
     if isinstance(checkin, dict) and checkin.get("today_checked_in"):
         print(f"ALREADY CLAIMED today_checked_in=true {before}")
@@ -563,7 +590,7 @@ def run(args, env=os.environ):
         return 3
     else:
         try:
-            after = summarize_user(client.get_user())
+            after = describe(client.get_user())
         except ApiError:
             after = "unknown (re-fetch failed)"
         print("CLAIMED", "rewardGranted=true" if isinstance(result["data"], dict)
