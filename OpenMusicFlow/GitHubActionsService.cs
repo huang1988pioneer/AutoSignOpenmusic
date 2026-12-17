@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -10,6 +11,7 @@ internal interface IGitHubActionsService
     Task CheckConnectionAsync(string repository, CancellationToken cancellationToken);
     Task TriggerClaimAsync(string repository, CancellationToken cancellationToken);
     Task SetAccessTokenAsync(string repository, int accountNumber, string token, CancellationToken cancellationToken);
+    Task<BalanceReport> GetBalancesAsync(string repository, CancellationToken cancellationToken);
     Task<DashboardSnapshot> GetSnapshotAsync(string repository, decimal pointsPerClaim, CancellationToken cancellationToken);
 }
 
@@ -55,6 +57,24 @@ internal sealed class GitHubActionsService(ICommandRunner? runner = null) : IGit
         OpenMusicTokenValidator.ValidateCookieValue(token);
         await _runner.RunAsync("gh", ["secret", "set", AccountProfile.SecretName(accountNumber), "--app", "actions", "--repo", repo],
             null, cancellationToken, standardInput: token, sensitive: true);
+    }
+
+    public async Task<BalanceReport> GetBalancesAsync(string repository, CancellationToken cancellationToken)
+    {
+        var repo = await ResolveRepositoryAsync(repository, cancellationToken);
+        // Only the public half leaves this process. A new key isolates each request.
+        using var key = RSA.Create(4096);
+        var publicKey = await Task.Run(() => Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()), cancellationToken);
+        var dispatch = await RunGhAsync(cancellationToken, "workflow", "run", "balances.yml", "--repo", repo,
+            "--raw-field", "public_key=" + publicKey);
+        var run = Regex.Match(dispatch, @"/actions/runs/(\d+)");
+        if (!run.Success)
+            throw new InvalidOperationException("找不到本次查詢編號，請更新 GitHub CLI 後重試。");
+        var id = run.Groups[1].Value;
+        await _runner.RunAsync("gh", ["run", "watch", id, "--repo", repo, "--interval", "4", "--exit-status"],
+            null, cancellationToken, timeLimit: TimeSpan.FromMinutes(7));
+        var log = await RunGhAsync(cancellationToken, "run", "view", id, "--repo", repo, "--log");
+        return BalanceReport.Decrypt(key, log);
     }
 
     public async Task<DashboardSnapshot> GetSnapshotAsync(string repository, decimal pointsPerClaim, CancellationToken cancellationToken)

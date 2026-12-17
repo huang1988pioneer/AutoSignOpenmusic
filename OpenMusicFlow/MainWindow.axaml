@@ -103,6 +103,7 @@
             <WrapPanel>
               <Button x:Name="TriggerClaimButton" Classes="primary" Click="TriggerClaimButton_OnClick" Margin="0,0,8,0">立即執行簽到</Button>
               <Button x:Name="RefreshDashboardButton" Click="RefreshDashboardButton_OnClick" Margin="0,0,8,0">更新執行結果</Button>
+              <Button x:Name="QueryBalancesButton" Click="QueryBalancesButton_OnClick" Margin="0,0,8,0">查詢實際點數</Button>
               <Button x:Name="OpenActionsButton" Click="OpenActionsButton_OnClick">開啟 GitHub Actions</Button>
             </WrapPanel>
             <Grid ColumnDefinitions="*,*,*" ColumnSpacing="14">
@@ -122,12 +123,22 @@
               </Border>
               <Border Grid.Column="2" Classes="panel" Padding="18">
                 <StackPanel Spacing="10">
-                  <TextBlock Classes="muted" Text="本月成功日估算點數" FontSize="12" TextWrapping="Wrap" />
-                  <TextBlock x:Name="MonthlyPointsMetric" Classes="metric" Text="—" Foreground="#C9512D" />
-                  <TextBlock Text="成功日 × 設定點數" Classes="muted" FontSize="11" />
+                  <TextBlock x:Name="BalanceTitle" Classes="muted" Text="實際剩餘點數" FontSize="12" />
+                  <TextBlock x:Name="BalanceMetric" Classes="metric" Text="—" Foreground="#C9512D" />
+                  <TextBlock x:Name="BalanceCoverageText" Text="按「查詢實際點數」更新" Classes="muted" FontSize="11" TextWrapping="Wrap" />
                 </StackPanel>
               </Border>
             </Grid>
+            <Border x:Name="BalancePanel" Classes="panel" IsVisible="False" Padding="20">
+              <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="各帳戶剩餘點數" FontSize="18" FontWeight="SemiBold" />
+                  <TextBlock x:Name="BalanceTimeText" Grid.Column="1" Classes="muted" VerticalAlignment="Center" FontSize="12" />
+                </Grid>
+                <TextBlock x:Name="BalanceNoteText" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                <Grid x:Name="BalanceRows" ColumnDefinitions="*,*" ColumnSpacing="20" RowSpacing="6" />
+              </StackPanel>
+            </Border>
             <Border Classes="panel">
               <StackPanel Spacing="16">
                 <Grid ColumnDefinitions="*,Auto">
@@ -155,11 +166,12 @@
                            Text="統計最多使用最近 100 次執行。估算點數不代表實際入帳或帳戶餘額。" />
               </StackPanel>
             </Border>
-            <Grid ColumnDefinitions="Auto,110,*" ColumnSpacing="12">
+            <Grid ColumnDefinitions="Auto,110,*,Auto" ColumnSpacing="12">
               <TextBlock Text="每成功日估算點數" Classes="muted" VerticalAlignment="Center" />
               <NumericUpDown x:Name="PointsPerClaimInput" Grid.Column="1" Value="10" Minimum="0" Maximum="100000"
                              FormatString="0.##" ValueChanged="PointsPerClaimInput_OnValueChanged" />
-              <TextBlock Grid.Column="2" Classes="muted" FontSize="11" Text="調整後按上方「儲存設定」。" VerticalAlignment="Center" TextWrapping="Wrap" />
+              <TextBlock Grid.Column="2" Classes="muted" FontSize="11" Text="本月成功日估算（不計入餘額）" VerticalAlignment="Center" HorizontalAlignment="Right" TextWrapping="Wrap" />
+              <TextBlock x:Name="MonthlyPointsMetric" Grid.Column="3" Text="—" FontWeight="SemiBold" VerticalAlignment="Center" />
             </Grid>
           </StackPanel>
 

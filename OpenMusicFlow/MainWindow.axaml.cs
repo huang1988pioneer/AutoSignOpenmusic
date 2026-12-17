@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _operationCancellation;
     private CapturedLogin? _captured;
     private DashboardSnapshot? _snapshot;
+    private string? _balanceRepository;
     private bool _ready;
     private bool _busy;
     private bool _closed;
@@ -116,6 +117,7 @@ public partial class MainWindow : Window
         {
             var repository = await ResolveRepositoryAsync(cancellation);
             await _github.TriggerClaimAsync(repository, cancellation);
+            ClearBalances();
             SetStatus($"已送出 {repository} 的簽到請求。稍後按「更新執行結果」查看進度。", DashboardStatusText);
         }, DashboardStatusText);
 
@@ -128,10 +130,69 @@ public partial class MainWindow : Window
             SetStatus("執行紀錄已更新。");
         }, DashboardStatusText);
 
+    private void QueryBalancesButton_OnClick(object? sender, RoutedEventArgs e) =>
+        RunOperation("正在透過 GitHub Actions 查詢各帳戶餘額，請稍候…", async cancellation =>
+        {
+            ClearBalances();
+            var repository = await ResolveRepositoryAsync(cancellation);
+            var report = await _github.GetBalancesAsync(repository, cancellation);
+            cancellation.ThrowIfCancellationRequested();
+            if (report.Accounts.Length == 0)
+                throw new InvalidOperationException("尚未設定帳號，請先更新登入狀態。");
+            _balanceRepository = repository;
+            BalanceTitle.Text = report.IsPartial ? "已確認剩餘點數（小計）" : "實際剩餘點數（合計）";
+            BalanceMetric.Text = report.Total?.ToString("0.#") ?? "—";
+            BalanceCoverageText.Text = $"計入 {report.Counted} / {report.Accounts.Length} 個帳號槽位";
+            BalanceTimeText.Text = $"{GitHubActionsService.TaipeiTime(DateTimeOffset.UtcNow):MM/dd HH:mm}（台北）";
+            BalanceNoteText.Text = report.IsPartial
+                ? "只加總已確認的不同帳戶。重複帳戶僅計入一次，請核對登入的 Email。"
+                : "點數為查詢當下的可用餘額。各帳戶分開使用。";
+            foreach (var item in report.Accounts)
+            {
+                var index = BalanceRows.Children.Count;
+                if (index % 2 == 0) BalanceRows.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6 };
+                var alias = _accounts.GetValueOrDefault(item.Number)?.Alias;
+                row.Children.Add(new TextBlock
+                {
+                    Text = $"#{item.Number:00}  {alias}", TextTrimming = TextTrimming.CharacterEllipsis,
+                    VerticalAlignment = VerticalAlignment.Center, FontSize = 13
+                });
+                var value = new TextBlock
+                {
+                    Text = item.Display, FontSize = 13, FontWeight = FontWeight.SemiBold,
+                    Foreground = Brush.Parse(item.Points.HasValue ? "#187568" : "#B42318")
+                };
+                Grid.SetColumn(value, 1);
+                row.Children.Add(value);
+                var cell = new Border { Child = row, Padding = new Thickness(10, 7), CornerRadius = new CornerRadius(6),
+                    Background = Brush.Parse(item.Points.HasValue ? "#F6F8FA" : "#FFF2ED") };
+                Grid.SetRow(cell, index / 2);
+                Grid.SetColumn(cell, index % 2);
+                BalanceRows.Children.Add(cell);
+            }
+            BalancePanel.IsVisible = true;
+            SetStatus(report.IsPartial ? "已更新點數。請查看標示的帳戶。" : "已更新全部帳戶的剩餘點數。");
+        });
+
+    private void ClearBalances()
+    {
+        _balanceRepository = null;
+        BalancePanel.IsVisible = false;
+        BalanceRows.Children.Clear();
+        BalanceRows.RowDefinitions.Clear();
+        BalanceTitle.Text = "實際剩餘點數";
+        BalanceMetric.Text = "—";
+        BalanceCoverageText.Text = "按「查詢實際點數」更新";
+    }
+
     private void RepositoryTextBox_OnTextChanged(object? sender, TextChangedEventArgs e)
     {
         if (!_ready) return;
         UpdateLoginTarget();
+        if (_balanceRepository is not null && !string.Equals(GitHubActionsService.ParseGitHubRepo(RepositoryTextBox.Text),
+                _balanceRepository, StringComparison.OrdinalIgnoreCase))
+            ClearBalances();
         if (_snapshot is not null && !string.Equals(GitHubActionsService.ParseGitHubRepo(RepositoryTextBox.Text),
                 _snapshot.Repository, StringComparison.OrdinalIgnoreCase))
         {
@@ -396,6 +457,7 @@ public partial class MainWindow : Window
             throw new InvalidOperationException("請先完成目前帳號的登入擷取。");
         SetStatus($"正在將帳號 {captured.AccountNumber:00} 寫入 {repository}…", LoginStatusText);
         await _github.SetAccessTokenAsync(repository, captured.AccountNumber, captured.AccessToken, cancellation);
+        ClearBalances();
         SetStatus($"已寫入 {repository} → {AccountProfile.SecretName(captured.AccountNumber)}。GitHub 排程可使用此帳號；也可到「簽到總覽」立即執行。", LoginStatusText);
     }
 
@@ -499,7 +561,7 @@ public partial class MainWindow : Window
     {
         _busy = busy;
         foreach (var control in new Control[] { RepositoryTextBox, DetectRepositoryButton, CheckConnectionButton,
-                     SaveSettingsButton, TriggerClaimButton, RefreshDashboardButton, OpenActionsButton, OpenSecretsButton,
+                     SaveSettingsButton, TriggerClaimButton, RefreshDashboardButton, QueryBalancesButton, OpenActionsButton, OpenSecretsButton,
                      PointsPerClaimInput, SaveAliasesButton, AliasListPanel, AccountComboBox, BrowserComboBox,
                      AutoUploadCheckBox, StartLoginButton, ManualMode, AutomaticMode, ManualToken,
                      VerifyManualButton, OpenBrowserButton })

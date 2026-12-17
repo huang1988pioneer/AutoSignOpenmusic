@@ -27,7 +27,7 @@
 | 步驟 | 方法與路徑 | 狀態 |
 |---|---|---|
 | 身分 | 帶 `OPENMUSIC_ACCESS_TOKEN` cookie（瀏覽器登入後複製這一個值） | ✅ 與官網相同 session |
-| 讀點數 | `GET /common-api/v1/user`（`user_credit_balances`） | ✅ |
+| 讀點數 | `GET /common-api/v1/user`（`permissions_quota`、`user_credit_balances`） | ✅ |
 | 簽到狀態 | `GET /api/activity/check-in/status?entry=refresh` | ✅（未登入回 `activity_available: true`, `login_required: true`） |
 | 領獎 | `POST /api/activity/check-in/claim`，body `{activity_id}` | ✅ 來自懶載入 chunk `MobileAccountActions` / `CheckInRewardsDialog` |
 
@@ -72,9 +72,18 @@ workflow 只會對有設 Secret 的編號開 job（帳號 1 = `OPENMUSIC_ACCESS_
 
 **OpenMusic Flow** 使用 Avalonia 11.3.6、.NET 8 與 Microsoft.Playwright 1.58.0。介面參考 [Digen](https://github.com/huang1988pioneer/AutoSignDigen)、[OiiOii](https://github.com/huang1988pioneer/AutoSignOiiOii)、[MindVideo](https://github.com/huang1988pioneer/AutoSignMindVideo)、[LitVideo](https://github.com/huang1988pioneer/AutoSignLitVideo)、[Musicful](https://github.com/huang1988pioneer/AutoSignMusicful)，分為三頁：
 
-- **簽到總覽**：手動觸發 workflow、查詢各帳號結果、連續成功日與成功／失敗時間。以台北日期統計最近 100 次執行，點數為「成功日數 × 設定點數」的估算，並非各帳號的實際餘額。
+- **簽到總覽** 可手動簽到、查詢各帳號結果及實際剩餘點數。連續成功日與每月估算仍依最近 100 次執行的台北日期計算。
 - **帳號設定**：管理、搜尋 33 個槽位的別名與 Email，並直接跳至對應帳號登入。
 - **更新登入狀態** 使用 OpenMusic 的帳號 API 驗證身分。預設採用一般瀏覽器，也可以使用獨立瀏覽器擷取登入狀態。
+
+### 查詢全部帳戶的剩餘點數
+
+在「簽到總覽」按「查詢實際點數」。App 會透過 [balances.yml](.github/workflows/balances.yml) 唯讀查詢所有已設定的帳號，含暫緩簽到的帳號。這項操作不會領獎，也不會修改排程。需有執行工作流程的權限，並使用能回傳執行網址的 GitHub CLI。
+
+- 每個帳戶依 OpenMusic 側欄的方式換算，將第一筆 `permissions_quota.remaining` 與第一筆 `user_credit_balances.credits` 相加後除以 10。顯示的是查詢時的可用餘額，歷來用掉的點數不計入。
+- 同一個 OpenMusic 帳戶只計一次。若登入信箱前綴只符合其中一個預設工作名稱，會將點數歸入該槽位。其他重複槽位會標示需要核對或更換帳號。若有查詢失敗或需要重新登入的槽位，畫面只列出可確認的小計。
+- 查詢只使用已設定的登入 Cookie。若提示重新登入，請至「更新登入狀態」選對編號、確認信箱後再寫入 Secret，回到總覽重新查詢。
+- 每次查詢產生一次性金鑰。工作流程僅輸出加密的結果，App 在本機解密，關閉後不保留私鑰或餘額。一般簽到的公開紀錄也會隱藏點數。
 
 已知帳號對應：
 

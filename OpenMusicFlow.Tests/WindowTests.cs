@@ -130,6 +130,27 @@ public class WindowTests
     }
 
     [AvaloniaFact]
+    public async Task BalanceInquiryShowsConfirmedSubtotalAndClearsOnRepositoryChange()
+    {
+        using var fixture = new WindowFixture(withLabels: true);
+        fixture.Get<TextBox>("RepositoryTextBox").Text = "demo/music";
+        fixture.Click("QueryBalancesButton");
+        await fixture.Window.CurrentOperation;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("44.5", fixture.Get<TextBlock>("BalanceMetric").Text);
+        Assert.Contains("2 / 4", fixture.Get<TextBlock>("BalanceCoverageText").Text);
+        var rows = fixture.Get<Grid>("BalanceRows").GetVisualDescendants().OfType<TextBlock>().ToArray();
+        Assert.Contains(rows, label => label.Text?.Contains("創作帳號") == true);
+        Assert.Contains(rows, label => label.Text?.Contains("同 #07") == true);
+        Assert.Contains(rows, label => label.Text == "請重新登入");
+        SaveFrame(fixture.Window, "balances.png");
+        fixture.Get<TextBox>("RepositoryTextBox").Text = "demo/other";
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("—", fixture.Get<TextBlock>("BalanceMetric").Text);
+        Assert.Empty(fixture.Get<Grid>("BalanceRows").Children);
+    }
+
+    [AvaloniaFact]
     public async Task DashboardUsesSavedAliasAndViewsFitMinimumWindowWidth()
     {
         using var fixture = new WindowFixture(withLabels: true);
@@ -221,6 +242,8 @@ public class WindowTests
             Upload = (repository, accountNumber, token);
             return Task.CompletedTask;
         }
+        public Task<BalanceReport> GetBalancesAsync(string repository, CancellationToken cancellationToken) =>
+            Task.FromResult(new BalanceReport([new(1, 21m), new(7, 23.5m), new(8, null, 7, true), new(9, null, NeedsLogin: true)]));
         public Task<DashboardSnapshot> GetSnapshotAsync(string repository, decimal pointsPerClaim, CancellationToken cancellationToken) =>
             Task.FromResult(new DashboardSnapshot(repository,
                 new WorkflowRun(1, DateTimeOffset.Parse("2026-09-04T05:27:00Z"), "success", "completed", "", "schedule"),
