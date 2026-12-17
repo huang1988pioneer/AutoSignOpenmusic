@@ -51,3 +51,10 @@ class ReportTests(unittest.TestCase):
         with patch.object(autosign.OpenMusicClient, "_request", request):
             values = collect(env)
         self.assertEqual(values, [210, "same:1", None, 0, "unknown", "login"] + [None] * 26 + [35])
+
+    def test_a_repeated_identity_prefers_the_matching_slot_without_returning_email(self):
+        from balances import collect
+        data = profile() | {"user": {"id": 123, "email": "Second@example.test"}}
+        with patch.object(autosign.OpenMusicClient, "get_user", return_value=data):
+            report = collect({"TOKEN_7": "a", "TOKEN_8": "b"}, {7: "first", 8: "second"})
+        self.assertEqual(report[6:8], ["match:8", 210])
