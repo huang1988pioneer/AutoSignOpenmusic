@@ -160,7 +160,7 @@ public partial class MainWindow : Window
         LastSuccessfulActionMetric.Text = FormatTime(snapshot.LastSuccessfulActionTime);
         LastFailedActionMetric.Text = FormatTime(snapshot.LastFailedActionTime);
         AccountResultSummaryText.Text = $"共 {snapshot.Accounts.Length} 個帳號工作";
-        HistoryNoteText.Text = $"依最近 {snapshot.LoadedRunCount} 次執行（上限 100 次）統計；本月 {snapshot.MonthlySuccessfulDays} 個成功日。估算點數不代表實際入帳或帳戶餘額。";
+        HistoryNoteText.Text = $"最近 {snapshot.LoadedRunCount} 次執行中，本月有 {snapshot.MonthlySuccessfulDays} 個流程成功日。順延檢查也可能計入成功日，實際點數請以 OpenMusic 為準。";
         LatestRunStateText.Text = snapshot.LatestRun is { } run
             ? GitHubActionsService.StatusLabel(run.Status, run.Conclusion) : "尚無紀錄";
         DashboardStatusText.Text = snapshot.LatestRun is { } latest
@@ -192,7 +192,7 @@ public partial class MainWindow : Window
             ActionAccountResultsPanel.Children.Add(row);
         }
         if (snapshot.LatestRun is not null && snapshot.Accounts.Length == 0)
-            ActionAccountResultsPanel.Children.Add(new TextBlock { Text = "尚無帳號工作：可能仍在排隊、前置工作未完成，或未設定任何 Token。",
+            ActionAccountResultsPanel.Children.Add(new TextBlock { Text = "本次尚無帳號工作。若帳號已簽滿 7 天並確認上限，會在次月 1 日再檢查。可開啟 GitHub Actions 查看等待名單和執行進度。",
                 TextWrapping = TextWrapping.Wrap, Foreground = Brush.Parse("#657084") });
     }
 

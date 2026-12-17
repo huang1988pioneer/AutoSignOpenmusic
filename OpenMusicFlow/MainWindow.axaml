@@ -60,7 +60,8 @@
           <Border Background="#322734" CornerRadius="10" Padding="16">
             <StackPanel Spacing="9">
               <TextBlock Text="每日自動執行" FontWeight="SemiBold" Foreground="#FFE2D3" />
-              <TextBlock Text="05:27　13:27　21:27" FontSize="14" Foreground="White" />
+              <TextBlock Text="09:27　21:27" FontSize="14" Foreground="White" />
+              <TextBlock Text="第 8 天確認上限為 7 天時，次月 1 日再檢查。" FontSize="12" Foreground="#FFE2D3" TextWrapping="Wrap" />
               <TextBlock Text="台北時間 · GitHub Actions&#10;程式關閉後仍會執行" FontSize="11" Foreground="#C6BDCB" TextWrapping="Wrap" />
             </StackPanel>
           </Border>
@@ -110,7 +111,7 @@
               </Border>
               <Border Grid.Column="1" Classes="panel" Padding="18">
                 <StackPanel Spacing="10">
-                  <TextBlock Classes="muted" Text="連續成功天數" FontSize="12" />
+                  <TextBlock Classes="muted" Text="流程連續成功天數" FontSize="12" />
                   <TextBlock x:Name="ConsecutiveSuccessActionDaysMetric" Classes="metric" Text="—" />
                   <TextBlock Text="依台北日期計算" Classes="muted" FontSize="11" />
                 </StackPanel>
