@@ -1,7 +1,13 @@
 """Unit tests for autosign.py (stdlib only, mocked transport)."""
 
 import email.message
+import io
+import tempfile
 import unittest
+from contextlib import redirect_stdout
+from datetime import date, datetime
+from pathlib import Path
+from unittest.mock import patch
 
 import autosign
 from autosign import (
@@ -108,6 +114,72 @@ def base_script(extra=None):
     if extra:
         script.update(extra)
     return script
+
+
+class TestMonthlySchedule(unittest.TestCase):
+    def setUp(self):
+        self.today = date(2026, 12, 25)
+        self.status = ok_checkin(can_check_in=False, completed=True)["data"]
+        self.status.update(totalCheckInDays=7, next_reward_day=None)
+        self.status["activity"]["reward_rules"] = [{"day": d} for d in range(1, 8)]
+
+    def test_seventh_day_waits_for_the_next_daily_status(self):
+        for overrides in (
+            {"today_checked_in": True}, {"totalCheckInDays": 6},
+            {"completed": False}, {"next_reward_day": 8}, {"can_check_in": True},
+            {"authenticated": False}, {"login_required": True},
+            {"activity_available": False}, {"today_checked_in": None},
+        ):
+            with self.subTest(overrides=overrides):
+                self.assertFalse(autosign.seven_days_complete(self.status | overrides, self.today))
+        self.status["activity"]["reward_rules"].append({"day": 8})
+        self.assertFalse(autosign.seven_days_complete(self.status, self.today))
+
+    def test_day_eight_writes_only_the_first_of_next_month_without_posting(self):
+        c = FakeClient(base_script({
+            ("GET", "api/activity/check-in/status"): {"code": 200, "data": self.status},
+        }))
+        with tempfile.TemporaryDirectory() as directory, patch("autosign.datetime") as clock:
+            clock.now.return_value = datetime(2026, 12, 25, 10, tzinfo=autosign.TAIPEI)
+            output = Path(directory) / "output"
+            summary = Path(directory) / "summary"
+            env = dict(COOKIE_ENV, RUNNER_TEMP=directory, GITHUB_OUTPUT=str(output),
+                       GITHUB_STEP_SUMMARY=str(summary), ACCOUNT_NUMBER="1")
+            with redirect_stdout(io.StringIO()) as log:
+                self.assertEqual(run_with(c, env, {"probe": False}), 0)
+            self.assertEqual(output.read_text(), "retry=2027-01-01\n")
+            self.assertEqual((Path(directory) / "next-check.txt").read_text(), "2027-01-01\n")
+            self.assertNotIn("a@b.c", log.getvalue() + summary.read_text())
+            self.assertFalse(any(m == "POST" for m, _, _ in c.calls))
+
+    def test_day_eight_still_claims_when_available(self):
+        self.status.update(completed=False, can_check_in=True, next_reward_day=8)
+        c = FakeClient(base_script({
+            ("GET", "api/activity/check-in/status"): {"code": 200, "data": self.status},
+            ("POST", "api/activity/check-in/claim"): {"code": 200, "data": {"rewardGranted": True}},
+        }))
+        self.assertEqual(run_with(c, COOKIE_ENV, {"probe": False}), 0)
+        self.assertTrue(any(m == "POST" for m, _, _ in c.calls))
+
+    def test_january_first_does_not_defer_again_for_stale_december_activity(self):
+        self.status["activity"]["end_at"] = datetime(2027, 1, 1, 8, tzinfo=autosign.TAIPEI).timestamp()
+        self.assertTrue(autosign.seven_days_complete(self.status, self.today))
+        self.assertFalse(autosign.seven_days_complete(self.status, date(2027, 1, 1)))
+
+    def test_pause_is_per_account_and_expires_on_first_even_after_a_missed_run(self):
+        markers = {"openmusic-until-2027-01-01-2", "openmusic-until-2026-12-01-1"}
+        self.assertEqual(autosign.due_accounts([1, 2, 22], markers, self.today), [1, 22])
+        self.assertEqual(autosign.due_accounts([2], markers, date(2026, 12, 31)), [])
+        for day in (1, 2):
+            self.assertEqual(autosign.due_accounts([2], markers, date(2027, 1, day)), [2])
+        self.assertEqual(autosign.next_month(date(2028, 2, 29)), date(2028, 3, 1))
+
+    def test_status_failure_never_claims_or_defers(self):
+        c = FakeClient(base_script({
+            ("GET", "api/activity/check-in/status"): ApiError(503, "unavailable"),
+        }))
+        self.assertEqual(run_with(c, COOKIE_ENV, {"probe": False}), 3)
+        self.assertFalse(any(m == "POST" for m, _, _ in c.calls))
 
 
 class TestAutosign(unittest.TestCase):

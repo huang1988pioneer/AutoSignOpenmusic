@@ -10,9 +10,9 @@
 | AutoSignLitVideo | 0 | 50 | [簽到](https://github.com/huang1988pioneer/AutoSignLitVideo/blob/main/.github/workflows/daily-checkin.yml)、[Secrets 檢查](https://github.com/huang1988pioneer/AutoSignLitVideo/blob/main/.github/workflows/check-secrets.yml) |
 | AutoSignMusicful | 0 | 30 | [簽到](https://github.com/huang1988pioneer/AutoSignMusicful/blob/main/.github/workflows/musicful-auto-sign.yml)、[Secrets 檢查](https://github.com/huang1988pioneer/AutoSignMusicful/blob/main/.github/workflows/check-musicful-secrets.yml) |
 
-已使用分鐘聯集：`0, 5, 9, 18, 19, 30, 35, 50`。OpenMusic 選擇 **27**，沿用多個參考專案共同的台北 **05、13、21 點**時段：
+已使用分鐘聯集：`0, 5, 9, 18, 19, 30, 35, 50`。OpenMusic 選擇 **27**。
 
-- 每日簽到：`27 21,5,13 * * *`（UTC），即台北每日 **05:27、13:27、21:27**。**自 2026-09-28 起暫停。**
+- 每日簽到已於 2026-12-18 恢復，`27 1,13 * * *`（UTC）對應台北每日 **09:27、21:27**。兩次都在 UTC 換日之後。確認七天上限的帳號會等到次月 1 日再檢查。
 - Token 重複稽核：`27 20 * * *`（UTC），即台北每日 **04:27**。與 Digen `20:35`、Musicful `20:30`、LitVideo `20:50` 錯開。
 - 每週 Playwright API 形狀檢查：`27 2 * * 1`（UTC），即台北週一 **10:27**。**自 2026-09-28 起暫停**（有 Secret 時會實際領取）。
 

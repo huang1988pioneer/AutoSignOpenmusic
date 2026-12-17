@@ -43,10 +43,47 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 SUCCESS_CODE = 200
 CHECKIN_STATUS_PATH = "api/activity/check-in/status?entry=refresh"
 CHECKIN_CLAIM_PATH = "api/activity/check-in/claim"
+TAIPEI = timezone(timedelta(hours=8))
+
+
+def next_month(today: date) -> date:
+    return (today.replace(day=28) + timedelta(days=4)).replace(day=1)
+
+
+def seven_days_complete(status, today: date) -> bool:
+    """Require a fresh day after the last reward, not just a seven-day calendar."""
+    if not isinstance(status, dict) or not (
+        status.get("authenticated") is True
+        and not status.get("login_required")
+        and status.get("activity_available") is True
+        and status.get("today_checked_in") is False
+        and status.get("can_check_in") is False
+        and status.get("completed") is True
+        and status.get("totalCheckInDays") == 7
+        and status.get("next_reward_day") is None
+    ):
+        return False
+    activity = status.get("activity") or {}
+    rules = activity.get("reward_rules") or status.get("reward_rules")
+    if rules and [r.get("day") for r in rules if isinstance(r, dict)] != list(range(1, 8)):
+        return False
+    # At the Taipei month boundary the service may still show the old UTC cycle.
+    end = activity.get("end_at")
+    if isinstance(end, (int, float)) and datetime.fromtimestamp(end, TAIPEI).date() <= today:
+        return False
+    return True
+
+
+def due_accounts(accounts, markers, today: date):
+    """A marker is valid only during the month immediately before its retry date."""
+    retry = next_month(today)
+    return [n for n in accounts if f"openmusic-until-{retry}-{n}" not in markers]
 
 # Frontend error catalogue (module 16094 in the web client).
 ERROR_NAMES = {
@@ -315,12 +352,10 @@ def activity_id_from_status(data):
 
 def summarize_user(data):
     if not isinstance(data, dict):
-        return f"user data: {json.dumps(data)[:200]}"
-    user = data.get("user") or {}
+        return "credits unknown"
     balances = data.get("user_credit_balances") or []
     total = sum(b.get("balance", 0) for b in balances if isinstance(b, dict))
-    return (f"email={user.get('email')} id={user.get('id')} "
-            f"credits={total} buckets={len(balances)}")
+    return f"credits={total} buckets={len(balances)}"
 
 
 EXPIRED_HINT = ("hint: cookie/session expired — update OPENMUSIC_ACCESS_TOKEN "
@@ -337,11 +372,11 @@ def _login(client, email, password, password_md5):
                      password_is_md5=bool(password_md5))
     except ApiError as e:
         name = ERROR_NAMES.get(e.code, "")
-        print(f"LOGIN FAILED code={e.code} {name} message={e.message!r}")
+        print(f"LOGIN FAILED code={e.code} {name}")
         if e.code == 400010:
             print("hint: rate limited, retry later (GitHub Actions `retry` handles this)")
         return 2
-    print(f"LOGIN OK {email}")
+    print("LOGIN OK")
     return 0
 
 
@@ -371,7 +406,7 @@ def run(args, env=os.environ):
         return 1
 
     client = OpenMusicClient(base_url=base)
-    account = email or "cookie-session"
+    account = env.get("ACCOUNT_NUMBER", "current")
     # A dead cookie is only refreshable when we also hold the credentials that
     # minted it; on the email/password path we have just logged in anyway.
     can_relogin = bool(cookies and email and (password or password_md5))
@@ -395,40 +430,41 @@ def run(args, env=os.environ):
         try:
             user = client.get_user()
         except ApiError as e:
-            print(f"USER FETCH FAILED {e}")
+            print(f"USER FETCH FAILED code={e.code}")
             return ("user fetch failed", 2) if cookies else (None, 1)
         state["user"] = user
         print("USER", summarize_user(user))
         user_email = (user.get("user") or {}).get("email") if isinstance(user, dict) else None
-        state["email"] = user_email
         if not user_email and cookies and not (
                 isinstance(user, dict) and (user.get("user") or {}).get("id")):
             print("SESSION EXPIRED: /common-api/v1/user has no logged-in profile")
             return "/common-api/v1/user has no logged-in profile", 2
         try:
-            activity = client.get_activities_current()
-            print("ACTIVITY", json.dumps(activity)[:1000])
+            status = client.get_checkin_status()
         except ApiError as e:
-            print(f"ACTIVITY FETCH FAILED {e}")
-        try:
-            state["checkin"] = client.get_checkin_status()
-            print("CHECKIN_STATUS", json.dumps(state["checkin"])[:1000])
-        except ApiError as e:
-            print(f"CHECKIN_STATUS FAILED {e}")
-        try:
-            log = client.get_credit_log()
-            items = log.get("list", log) if isinstance(log, dict) else log
-            print("CREDIT_LOG", json.dumps(items)[:800])
-        except ApiError as e:
-            print(f"CREDIT_LOG FAILED {e}")
-        if isinstance(state.get("checkin"), dict) and state["checkin"].get("login_required"):
-            print("SESSION EXPIRED login_required=true")
-            return "login_required=true", 2
+            print(f"CHECKIN_STATUS FAILED code={e.code}")
+            return None, 3
+        if not isinstance(status, dict):
+            print("CHECKIN_STATUS FAILED: invalid status")
+            return None, 3
+        state["checkin"] = status
+        fields = ("authenticated", "activity_available", "today_checked_in",
+                  "can_check_in", "totalCheckInDays", "completed", "next_reward_day")
+        print("CHECKIN_STATUS", json.dumps({k: status[k] for k in fields if k in status}))
+        if status.get("login_required") or status.get("authenticated") is False:
+            print("SESSION EXPIRED: sign-in required")
+            return "sign-in required", 2
+        if args.probe:
+            try:
+                print("ACTIVITY", json.dumps(client.get_activities_current())[:1000])
+                print("CREDIT_LOG", json.dumps(client.get_credit_log())[:800])
+            except ApiError as e:
+                print(f"PROBE FAILED code={e.code}")
         return None, 0
 
     expired, fatal = load_state()
     if expired and can_relogin:
-        print(f"SESSION REFRESH: {expired} — re-logging in as {email}")
+        print(f"SESSION REFRESH: {expired} — re-logging in")
         client.clear_cookies()
         rc = _login(client, email, password, password_md5)
         if rc:
@@ -451,8 +487,6 @@ def run(args, env=os.environ):
 
     user = state.get("user")
     checkin = state.get("checkin")
-    if state.get("email"):
-        account = state["email"]
 
     if args.probe:
         print("PROBE MODE: state dumped, no claim attempted")
@@ -469,6 +503,18 @@ def run(args, env=os.environ):
     # The API returns these flags before a claim is allowed.  In particular,
     # completed=true is the end of a reward cycle, where the claim endpoint
     # currently responds with HTTP 500 instead of a useful business error.
+    today = datetime.now(TAIPEI).date()
+    if seven_days_complete(checkin, today):
+        retry = next_month(today)
+        print(f"SEVEN-DAY LIMIT: next check {retry} (Asia/Taipei)")
+        _write_summary(env, account, f"7 days complete, next check {retry}", before)
+        if env.get("GITHUB_OUTPUT") and env.get("RUNNER_TEMP"):
+            marker = Path(env["RUNNER_TEMP"]) / "next-check.txt"
+            marker.write_text(f"{retry}\n", encoding="utf-8")
+            with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                output.write(f"retry={retry}\n")
+        return 0
+
     if isinstance(checkin, dict) and checkin.get("completed"):
         print(f"CHECK-IN ACTIVITY COMPLETED completed=true; skipping claim {before}")
         _write_summary(env, account, "activity completed (skipped)", before)
@@ -483,14 +529,14 @@ def run(args, env=os.environ):
     if endpoint:
         parts = endpoint.split(None, 1)
         if len(parts) != 2:
-            print(f"bad CHECKIN_ENDPOINT {endpoint!r}, want 'METHOD path'", file=sys.stderr)
+            print("bad CHECKIN_ENDPOINT, want 'METHOD path'", file=sys.stderr)
             return 1
         method, path = parts
         body_raw = env.get("CHECKIN_BODY_JSON", "").strip()
         try:
             body = json.loads(body_raw) if body_raw else None
         except ValueError:
-            print(f"bad CHECKIN_BODY_JSON: {body_raw!r}", file=sys.stderr)
+            print("bad CHECKIN_BODY_JSON", file=sys.stderr)
             return 1
     else:
         activity_id = activity_id_from_status(checkin)
@@ -508,16 +554,20 @@ def run(args, env=os.environ):
         result = client.claim(method.upper(), path, body, tuple(already))
     except ApiError as e:
         name = ERROR_NAMES.get(e.code, "")
-        print(f"CLAIM FAILED code={e.code} {name} message={e.message!r}")
+        print(f"CLAIM FAILED code={e.code} {name}")
         return 3
     if result["already"]:
-        print(f"ALREADY CLAIMED message={result['message']!r} {before}")
+        print(f"ALREADY CLAIMED {before}")
+    elif isinstance(result["data"], dict) and result["data"].get("rewardGranted") is False:
+        print("CLAIM FAILED: rewardGranted=false")
+        return 3
     else:
         try:
             after = summarize_user(client.get_user())
         except ApiError:
             after = "unknown (re-fetch failed)"
-        print(f"CLAIMED message={result['message']!r} data={json.dumps(result['data'])[:300]}")
+        print("CLAIMED", "rewardGranted=true" if isinstance(result["data"], dict)
+              and result["data"].get("rewardGranted") is True else "code=200")
         print(f"BEFORE {before}")
         print(f"AFTER  {after}")
     _write_summary(
