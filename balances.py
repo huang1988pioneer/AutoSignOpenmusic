@@ -31,7 +31,7 @@ def collect(env):
     # Preserve slot ordering even when requests finish out of order.
     values = [None] * 33
     pending = {}
-    seen = set()
+    seen = {}
     with ThreadPoolExecutor(max_workers=4) as pool:
         for i in range(33):
             cookies = session_cookies_from_env({
@@ -46,9 +46,9 @@ def collect(env):
         for i, task in pending.items():
             identity, value = task.result()
             if identity in seen:
-                value = "duplicate"
+                value = f"same:{seen[identity]}"
             elif isinstance(value, int):
-                seen.add(identity)
+                seen[identity] = i + 1
             values[i] = value
     return values
 

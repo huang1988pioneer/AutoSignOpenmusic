@@ -50,4 +50,4 @@ class ReportTests(unittest.TestCase):
 
         with patch.object(autosign.OpenMusicClient, "_request", request):
             values = collect(env)
-        self.assertEqual(values, [210, "duplicate", None, 0, "unknown", "login"] + [None] * 26 + [35])
+        self.assertEqual(values, [210, "same:1", None, 0, "unknown", "login"] + [None] * 26 + [35])
