@@ -4,6 +4,24 @@
 簽到與領獎**只在 GitHub Actions 執行**（官方 HTTP API，非瀏覽器模擬）。
 桌面工具提供一般瀏覽器手動驗證與獨立瀏覽器登入兩種方式。驗證成功後可將對應帳號的登入資料寫入 GitHub Actions Secrets。工具不儲存密碼或 Token 到設定檔。帳號 1 用 `OPENMUSIC_ACCESS_TOKEN`，帳號 2–33 用 `OPENMUSIC_ACCESS_TOKEN2` … `OPENMUSIC_ACCESS_TOKEN33`。沒設的編號會自動略過。
 
+## 下載桌面版
+
+從 [GitHub Releases 最新版](https://github.com/huang1988pioneer/AutoSignOpenmusic/releases/latest) 選擇對應套件。所有版本都包含 .NET 執行階段。管理 Actions 需要另行安裝並登入 [GitHub CLI](https://cli.github.com/)。
+
+| 平台 | 下載檔 | 啟動方式 |
+| --- | --- | --- |
+| Windows x64 | [ZIP](https://github.com/huang1988pioneer/AutoSignOpenmusic/releases/latest/download/OpenMusicFlow-win-x64.zip) | 解壓全部內容後，雙擊 `OpenMusicFlow.exe` |
+| macOS Apple Silicon | [ZIP](https://github.com/huang1988pioneer/AutoSignOpenmusic/releases/latest/download/OpenMusicFlow-osx-arm64.zip) | 使用 Finder 解壓並開啟完整的 `OpenMusic Flow.app` |
+| macOS Intel | [ZIP](https://github.com/huang1988pioneer/AutoSignOpenmusic/releases/latest/download/OpenMusicFlow-osx-x64.zip) | 使用 Finder 解壓並開啟完整的 `OpenMusic Flow.app` |
+| Debian / Ubuntu x64 | [DEB](https://github.com/huang1988pioneer/AutoSignOpenmusic/releases/latest/download/OpenMusicFlow-linux-x64.deb) | 安裝後從應用程式選單開啟 |
+| 其他 Linux x64 | [tar.gz](https://github.com/huang1988pioneer/AutoSignOpenmusic/releases/latest/download/OpenMusicFlow-linux-x64.tar.gz) | 解壓後保留整個目錄，開啟其中的 `OpenMusicFlow` |
+
+下載後可用 [SHA256SUMS.txt](https://github.com/huang1988pioneer/AutoSignOpenmusic/releases/latest/download/SHA256SUMS.txt) 核對檔案。macOS 套件採臨時簽署，未經 Apple 公證。Windows 版本未使用發行者憑證簽署。Linux 需要桌面環境與系統圖形函式庫。
+
+### 自動發布
+
+當 `main` 收到桌面程式、桌面測試、打包腳本或 [發布工作流程](.github/workflows/release.yml) 的更新，GitHub Actions 會在三個平台分別測試與打包。五份套件皆通過檢查後，才會以該次提交建立 `v1.1.<工作流程執行編號>` 版本與校驗檔。純文件或簽到腳本變更不觸發桌面發布。如需手動發版，可從 [OpenMusic Flow releases](https://github.com/huang1988pioneer/AutoSignOpenmusic/actions/workflows/release.yml) 選擇 `main` 執行。發布工作不使用 OpenMusic 帳號或登入資料。
+
 ## 原理（已逆向驗證）
 
 | 步驟 | 方法與路徑 | 狀態 |
@@ -101,13 +119,13 @@ Token 僅暫存在記憶體；切換帳號／瀏覽器、取消或關閉工具�
 
 在 macOS 執行 `./scripts/package-macos.sh` 可為目前的 Mac 建立自包含的 `artifacts/OpenMusic Flow.app`，內含圖示、.NET 執行階段與 Playwright 驅動程式。套件使用本機臨時簽署，沒有 Apple 公證。請從 Finder 開啟完整的 App。若要重建，請指定新的輸出目錄，例如 `./scripts/package-macos.sh artifacts/v2`。
 
-發布 Windows x64（目標電腦需 .NET 8 Runtime）：
+在 Windows 使用 PowerShell 建立自包含的 x64 ZIP（版本號可按需調整）：
 
 ```powershell
-dotnet publish OpenMusicFlow/OpenMusicFlow.csproj -c Release -r win-x64 --self-contained false -o artifacts/OpenMusicFlow-win-x64
+./scripts/package-windows.ps1 -Version 1.1.1
 ```
 
-發布時需保留整個輸出資料夾，包含 Playwright 的 `.playwright` 驅動目錄。Linux 可改用對應 RID。獨立瀏覽器模式的 Chromium／Firefox 仍需在目標電腦安裝。
+在 Debian / Ubuntu x64 使用 `./scripts/package-linux.sh 1.1.1` 建立 tar.gz 與 DEB。Windows、Linux 套件輸出至 `dist/`。解壓時需保留完整目錄，包含 Playwright 的 `.playwright` 驅動程式。獨立瀏覽器模式的 Chromium／Firefox 仍需在目標電腦安裝。
 
 ## 單元測試
 

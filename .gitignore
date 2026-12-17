@@ -9,3 +9,4 @@ probe_trace.jsonl
 bin/
 obj/
 *.user
+dist/
