@@ -123,19 +123,7 @@ class TestMonthlySchedule(unittest.TestCase):
         self.status.update(totalCheckInDays=7, next_reward_day=None)
         self.status["activity"]["reward_rules"] = [{"day": d} for d in range(1, 8)]
 
-    def test_seventh_day_waits_for_the_next_daily_status(self):
-        for overrides in (
-            {"today_checked_in": True}, {"totalCheckInDays": 6},
-            {"completed": False}, {"next_reward_day": 8}, {"can_check_in": True},
-            {"authenticated": False}, {"login_required": True},
-            {"activity_available": False}, {"today_checked_in": None},
-        ):
-            with self.subTest(overrides=overrides):
-                self.assertFalse(autosign.seven_days_complete(self.status | overrides, self.today))
-        self.status["activity"]["reward_rules"].append({"day": 8})
-        self.assertFalse(autosign.seven_days_complete(self.status, self.today))
-
-    def test_day_eight_writes_only_the_first_of_next_month_without_posting(self):
+    def test_completed_cycle_with_activity_never_pauses(self):
         c = FakeClient(base_script({
             ("GET", "api/activity/check-in/status"): {"code": 200, "data": self.status},
         }))
@@ -147,8 +135,8 @@ class TestMonthlySchedule(unittest.TestCase):
                        GITHUB_STEP_SUMMARY=str(summary), ACCOUNT_NUMBER="1")
             with redirect_stdout(io.StringIO()) as log:
                 self.assertEqual(run_with(c, env, {"probe": False}), 0)
-            self.assertEqual(output.read_text(), "retry=2027-01-01\n")
-            self.assertEqual((Path(directory) / "next-check.txt").read_text(), "2027-01-01\n")
+            self.assertFalse(output.exists())
+            self.assertFalse((Path(directory) / "next-check.txt").exists())
             self.assertNotIn("a@b.c", log.getvalue() + summary.read_text())
             self.assertFalse(any(m == "POST" for m, _, _ in c.calls))
 
@@ -161,13 +149,11 @@ class TestMonthlySchedule(unittest.TestCase):
         self.assertEqual(run_with(c, COOKIE_ENV, {"probe": False}), 0)
         self.assertTrue(any(m == "POST" for m, _, _ in c.calls))
 
-    def test_january_first_does_not_defer_again_for_stale_december_activity(self):
-        self.status["activity"]["end_at"] = datetime(2027, 1, 1, 8, tzinfo=autosign.TAIPEI).timestamp()
-        self.assertTrue(autosign.seven_days_complete(self.status, self.today))
-        self.assertFalse(autosign.seven_days_complete(self.status, date(2027, 1, 1)))
+    def test_legacy_limit_marker_is_ignored(self):
+        self.assertEqual(autosign.due_accounts([2], ["openmusic-until-2027-01-01-2"], self.today), [2])
 
     def test_pause_is_per_account_and_expires_on_first_even_after_a_missed_run(self):
-        markers = {"openmusic-until-2027-01-01-2", "openmusic-until-2026-12-01-1"}
+        markers = {"openmusic-until-2027-01-01-2-absent", "openmusic-until-2026-12-01-1-absent"}
         self.assertEqual(autosign.due_accounts([1, 2, 22], markers, self.today), [1, 22])
         self.assertEqual(autosign.due_accounts([2], markers, date(2026, 12, 31)), [])
         for day in (1, 2):
@@ -387,7 +373,7 @@ class TestAutosign(unittest.TestCase):
             output = Path(directory) / "output"
             env = dict(COOKIE_ENV, RUNNER_TEMP=directory, GITHUB_OUTPUT=str(output))
             self.assertEqual(run_with(c, env, {"probe": False}), 0)
-            self.assertEqual(output.read_text(), "retry=2028-03-01\nsuffix=-absent\n")
+            self.assertEqual(output.read_text(), "retry=2028-03-01\n")
             self.assertFalse(any(m == "POST" for m, _, _ in c.calls))
             markers = ["openmusic-until-2028-03-01-2-absent"]
             self.assertEqual(autosign.due_accounts([1, 2], markers, date(2028, 2, 29)), [1])

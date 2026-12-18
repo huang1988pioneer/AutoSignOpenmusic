@@ -149,7 +149,7 @@ jobs:
         if: steps.sign.outputs.retry != ''
         uses: actions/upload-artifact@v4
         with:
-          name: openmusic-until-${{ steps.sign.outputs.retry }}-${{ matrix.account }}${{ steps.sign.outputs.suffix }}
+          name: openmusic-until-${{ steps.sign.outputs.retry }}-${{ matrix.account }}-absent
           path: ${{ runner.temp }}/next-check.txt
           if-no-files-found: error
           retention-days: 32

@@ -56,30 +56,6 @@ def next_month(today: date) -> date:
     return (today.replace(day=28) + timedelta(days=4)).replace(day=1)
 
 
-def seven_days_complete(status, today: date) -> bool:
-    """Require a fresh day after the last reward, not just a seven-day calendar."""
-    if not isinstance(status, dict) or not (
-        status.get("authenticated") is True
-        and not status.get("login_required")
-        and status.get("activity_available") is True
-        and status.get("today_checked_in") is False
-        and status.get("can_check_in") is False
-        and status.get("completed") is True
-        and status.get("totalCheckInDays") == 7
-        and status.get("next_reward_day") is None
-    ):
-        return False
-    activity = status.get("activity") or {}
-    rules = activity.get("reward_rules") or status.get("reward_rules")
-    if rules and [r.get("day") for r in rules if isinstance(r, dict)] != list(range(1, 8)):
-        return False
-    # At the Taipei month boundary the service may still show the old UTC cycle.
-    end = activity.get("end_at")
-    if isinstance(end, (int, float)) and datetime.fromtimestamp(end, TAIPEI).date() <= today:
-        return False
-    return True
-
-
 def no_checkin_activity(status):
     return (isinstance(status, dict)
             and status.get("authenticated") is True
@@ -93,8 +69,7 @@ def no_checkin_activity(status):
 def due_accounts(accounts, markers, today: date):
     """A marker is valid only during the month immediately before its retry date."""
     retry = next_month(today)
-    waiting = {name.removesuffix("-absent") for name in markers}
-    return [n for n in accounts if f"openmusic-until-{retry}-{n}" not in waiting]
+    return [n for n in accounts if f"openmusic-until-{retry}-{n}-absent" not in markers]
 
 # Frontend error catalogue (module 16094 in the web client).
 ERROR_NAMES = {
@@ -542,10 +517,9 @@ def run(args, env=os.environ):
     # completed=true is the end of a reward cycle, where the claim endpoint
     # currently responds with HTTP 500 instead of a useful business error.
     today = datetime.now(TAIPEI).date()
-    absent = no_checkin_activity(checkin)
-    if absent or seven_days_complete(checkin, today):
+    if no_checkin_activity(checkin):
         retry = next_month(today)
-        reason = "no check-in activity" if absent else "7 days complete"
+        reason = "no check-in activity"
         print(f"{reason}: next check {retry} (Asia/Taipei)")
         _write_summary(env, account, f"{reason}, next check {retry}", before)
         if env.get("GITHUB_OUTPUT") and env.get("RUNNER_TEMP"):
@@ -553,8 +527,6 @@ def run(args, env=os.environ):
             marker.write_text(f"{retry}\n", encoding="utf-8")
             with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
                 output.write(f"retry={retry}\n")
-                if absent:
-                    output.write("suffix=-absent\n")
         return 0
 
     if isinstance(checkin, dict) and checkin.get("completed"):

@@ -65,7 +65,7 @@
             <StackPanel Spacing="9">
               <TextBlock Text="每日自動執行" FontWeight="SemiBold" Foreground="#FFE2D3" />
               <TextBlock Text="09:27　21:27" FontSize="14" Foreground="White" />
-              <TextBlock Text="確認無簽到活動或達 7 天上限時，次月 1 日再檢查。" FontSize="12" Foreground="#FFE2D3" TextWrapping="Wrap" />
+              <TextBlock Text="確認無簽到活動時，次月 1 日再檢查。" FontSize="12" Foreground="#FFE2D3" TextWrapping="Wrap" />
               <TextBlock Text="台北時間 · GitHub Actions&#10;程式關閉後仍會執行" FontSize="11" Foreground="#C6BDCB" TextWrapping="Wrap" />
             </StackPanel>
           </Border>
