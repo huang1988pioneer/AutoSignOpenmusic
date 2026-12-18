@@ -21,7 +21,7 @@ internal sealed class CommandRunner : ICommandRunner
         {
             StartInfo = new ProcessStartInfo
             {
-                FileName = executable,
+                FileName = ResolveExecutable(executable),
                 WorkingDirectory = workingDirectory ?? Environment.CurrentDirectory,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
@@ -39,9 +39,9 @@ internal sealed class CommandRunner : ICommandRunner
         }
         catch (Win32Exception exception)
         {
-            var message = executable == "gh"
-                ? "找不到 GitHub CLI（gh）。請安裝後執行 gh auth login，再重新啟動 OpenMusic Flow。"
-                : $"無法啟動 {executable}。請確認已安裝並加入 PATH。";
+            var message = executable == "gh" && exception.NativeErrorCode == 2
+                ? "找不到 GitHub CLI（gh）。請確認已安裝 GitHub CLI，並可從系統路徑啟動。"
+                : $"無法啟動 {executable}。請檢查安裝位置及執行權限（錯誤碼 {exception.NativeErrorCode}）。";
             throw new InvalidOperationException(message, exception);
         }
 
@@ -79,6 +79,20 @@ internal sealed class CommandRunner : ICommandRunner
         var reason = (string.IsNullOrWhiteSpace(error) ? output : error).Trim();
         if (reason.Length > 1_000) reason = reason[..1_000] + "…";
         throw new InvalidOperationException($"{executable} 執行失敗：{reason}");
+    }
+
+    private static string ResolveExecutable(string executable)
+    {
+        if (executable != "gh" || !OperatingSystem.IsMacOS()) return executable;
+
+        // Finder can omit Homebrew from PATH. Resolve the executable before
+        // Process.Start without modifying PATH or launching a login shell.
+        var paths = (Environment.GetEnvironmentVariable("PATH") ?? "")
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
+        return paths.Append("/opt/homebrew/bin").Append("/usr/local/bin")
+            .Where(Path.IsPathFullyQualified)
+            .Select(directory => Path.Combine(directory, executable))
+            .FirstOrDefault(File.Exists) ?? executable;
     }
 
     private static void TryStop(Process process)
