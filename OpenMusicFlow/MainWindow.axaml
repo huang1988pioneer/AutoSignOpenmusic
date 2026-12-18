@@ -65,7 +65,7 @@
             <StackPanel Spacing="9">
               <TextBlock Text="每日自動執行" FontWeight="SemiBold" Foreground="#FFE2D3" />
               <TextBlock Text="09:27　21:27" FontSize="14" Foreground="White" />
-              <TextBlock Text="第 8 天確認上限為 7 天時，次月 1 日再檢查。" FontSize="12" Foreground="#FFE2D3" TextWrapping="Wrap" />
+              <TextBlock Text="確認無簽到活動或達 7 天上限時，次月 1 日再檢查。" FontSize="12" Foreground="#FFE2D3" TextWrapping="Wrap" />
               <TextBlock Text="台北時間 · GitHub Actions&#10;程式關閉後仍會執行" FontSize="11" Foreground="#C6BDCB" TextWrapping="Wrap" />
             </StackPanel>
           </Border>
@@ -137,6 +137,15 @@
                 </Grid>
                 <TextBlock x:Name="BalanceNoteText" Classes="muted" FontSize="12" TextWrapping="Wrap" />
                 <Grid x:Name="BalanceRows" ColumnDefinitions="*,*" ColumnSpacing="20" RowSpacing="6" />
+              </StackPanel>
+            </Border>
+            <Border Classes="panel">
+              <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="簽到暫停原因與下次自動執行" FontSize="17" FontWeight="SemiBold" />
+                  <TextBlock Grid.Column="1" Classes="muted" Text="台北時間 · 預定" />
+                </Grid>
+                <TextBlock x:Name="ScheduleText" TextWrapping="Wrap" LineHeight="23" Foreground="#187568" />
               </StackPanel>
             </Border>
             <Border Classes="panel">

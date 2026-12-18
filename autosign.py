@@ -80,10 +80,21 @@ def seven_days_complete(status, today: date) -> bool:
     return True
 
 
+def no_checkin_activity(status):
+    return (isinstance(status, dict)
+            and status.get("authenticated") is True
+            and not status.get("login_required")
+            and status.get("activity_available") is False
+            and status.get("today_checked_in") is False
+            and status.get("can_check_in", False) is False
+            and activity_id_from_status(status) is None)
+
+
 def due_accounts(accounts, markers, today: date):
     """A marker is valid only during the month immediately before its retry date."""
     retry = next_month(today)
-    return [n for n in accounts if f"openmusic-until-{retry}-{n}" not in markers]
+    waiting = {name.removesuffix("-absent") for name in markers}
+    return [n for n in accounts if f"openmusic-until-{retry}-{n}" not in waiting]
 
 # Frontend error catalogue (module 16094 in the web client).
 ERROR_NAMES = {
@@ -531,15 +542,19 @@ def run(args, env=os.environ):
     # completed=true is the end of a reward cycle, where the claim endpoint
     # currently responds with HTTP 500 instead of a useful business error.
     today = datetime.now(TAIPEI).date()
-    if seven_days_complete(checkin, today):
+    absent = no_checkin_activity(checkin)
+    if absent or seven_days_complete(checkin, today):
         retry = next_month(today)
-        print(f"SEVEN-DAY LIMIT: next check {retry} (Asia/Taipei)")
-        _write_summary(env, account, f"7 days complete, next check {retry}", before)
+        reason = "no check-in activity" if absent else "7 days complete"
+        print(f"{reason}: next check {retry} (Asia/Taipei)")
+        _write_summary(env, account, f"{reason}, next check {retry}", before)
         if env.get("GITHUB_OUTPUT") and env.get("RUNNER_TEMP"):
             marker = Path(env["RUNNER_TEMP"]) / "next-check.txt"
             marker.write_text(f"{retry}\n", encoding="utf-8")
             with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
                 output.write(f"retry={retry}\n")
+                if absent:
+                    output.write("suffix=-absent\n")
         return 0
 
     if isinstance(checkin, dict) and checkin.get("completed"):

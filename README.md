@@ -59,7 +59,8 @@ Google / Apple 帳號也可以：在瀏覽器登入後複製 cookie 即可，不
 
 - 第七天已領取時，等到下一個簽到日再確認。若第八天仍可領取，會照常簽到。
 - 若網站回報已累計 7 天、活動完成、今天尚未簽到且不可再簽，並且沒有後續獎勵，該帳號會等到**下個月 1 日**再確認。登入失效、請求失敗和暫時不可簽都不會觸發順延。
-- GitHub Actions 用 `openmusic-until-YYYY-MM-01-帳號編號` 成品記錄下次檢查日，只保存日期，不保存登入資料。排程和手動執行都會先過濾等待中的帳號。全部等待時只執行帳號篩選，不連線到 OpenMusic。月初舊記錄自動失效，若需提早重查，可刪除該帳號的順延成品後手動執行。
+- 若已登入且服務明確回報無簽到活動、今天未簽、沒有活動 ID 或可領取訊號，該帳號也會暫停到下月 1 日台北時間 09:27。儀表板按「更新執行結果」可查看暫停原因與預定時間，GitHub Actions 可能延遲啟動。
+- GitHub Actions 用 `openmusic-until-YYYY-MM-01-帳號編號` 成品記錄下次檢查日，無活動時加上 `-absent` 後綴，不保存登入資料。排程和手動執行都會先過濾等待中的帳號。全部等待時只執行帳號篩選，不連線到 OpenMusic。月初舊記錄自動失效，若需提早重查，可刪除該帳號的順延成品後手動執行。
 
 另外，獨立的稽核排程設定在每天台北 **04:27**（UTC `20:27`），啟用後會跑 `Check Token Secret Duplicates`，比對 `OPENMUSIC_ACCESS_TOKEN` … `OPENMUSIC_ACCESS_TOKEN33` 是否有相同值；重複或全部未設定都會失敗。可從 **Actions → Check Token Secret Duplicates → Run workflow** 手動執行。
 分鐘 `27` 已於 2026-09-04 核對，不與五個參考專案當時的 cron 分鐘重複；完整對照見 [排程參考](docs/reference-schedules.md)。GitHub 實際啟動時間可能因排隊而延後。

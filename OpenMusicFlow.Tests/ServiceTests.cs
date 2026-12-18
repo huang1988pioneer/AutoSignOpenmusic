@@ -6,6 +6,19 @@ namespace OpenMusicFlow.Tests;
 
 public class ServiceTests
 {
+    [Fact]
+    public void ScheduleGroupsBothReasonsAndExpiresAtTaipeiMidnight()
+    {
+        var now = new DateTimeOffset(2026, 12, 31, 15, 59, 0, TimeSpan.Zero);
+        const string markers = "openmusic-until-2027-01-01-2-absent\nopenmusic-until-2027-01-01-33";
+        var report = SignSchedule.Describe(now, markers);
+        Assert.Contains("沒有簽到活動　#02", report);
+        Assert.Contains("7 天簽到上限　#33", report);
+        Assert.Contains("2027/01/01 09:27", report);
+        Assert.Contains("無暫停", SignSchedule.Describe(now.AddMinutes(1), markers));
+        Assert.Contains("21:27", SignSchedule.Describe(now.AddHours(10), markers));
+    }
+
     [Theory]
     [InlineData("demo/music", "demo/music")]
     [InlineData(" https://github.com/demo/music.git/ ", "demo/music")]

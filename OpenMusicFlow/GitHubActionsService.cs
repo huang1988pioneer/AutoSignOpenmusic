@@ -87,7 +87,23 @@ internal sealed class GitHubActionsService(ICommandRunner? runner = null) : IGit
         var latest = runs.OrderByDescending(run => run.CreatedAt).FirstOrDefault();
         var accounts = latest is null ? [] : ParseJobResults(await RunGhAsync(cancellationToken, "run", "view",
             latest.DatabaseId.ToString(CultureInfo.InvariantCulture), "--repo", repo, "--json", "jobs"));
-        return CreateSnapshot(repo, runs, accounts, pointsPerClaim, DateTimeOffset.UtcNow);
+        string schedule;
+        try
+        {
+            var branch = await RunGhAsync(cancellationToken, "api", $"repos/{repo}", "--jq", ".default_branch");
+            var markers = await RunGhAsync(cancellationToken, "api", "--paginate",
+                $"repos/{repo}/actions/artifacts?per_page=100", "--jq",
+                ".artifacts[] | select(.expired == false and .workflow_run.head_repository_id == .workflow_run.repository_id "
+                + "and .workflow_run.head_branch == " + JsonSerializer.Serialize(branch.Trim())
+                + " and (.name | startswith(\"openmusic-until-\"))) | .name");
+            schedule = SignSchedule.Describe(DateTimeOffset.UtcNow, markers);
+        }
+        catch (InvalidOperationException)
+        {
+            schedule = "無法讀取暫停紀錄，請檢查 GitHub Actions 讀取權限後再更新。";
+        }
+        return CreateSnapshot(repo, runs, accounts, pointsPerClaim, DateTimeOffset.UtcNow)
+            with { Schedule = schedule };
     }
 
     internal static DashboardSnapshot CreateSnapshot(string repository, IReadOnlyList<WorkflowRun> runs,
@@ -200,5 +216,6 @@ internal sealed record DashboardSnapshot(string Repository, WorkflowRun? LatestR
     DateTimeOffset? LastSuccessfulActionTime, DateTimeOffset? LastFailedActionTime, int ConsecutiveSuccessActionDays,
     int MonthlySuccessfulDays, decimal PointsPerClaim, int LoadedRunCount)
 {
+    public string Schedule { get; init; } = SignSchedule.Pending;
     public decimal EstimatedMonthlyPoints => MonthlySuccessfulDays * PointsPerClaim;
 }

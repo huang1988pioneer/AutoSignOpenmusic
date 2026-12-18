@@ -145,11 +145,11 @@ jobs:
           CHECKIN_BODY_JSON: ${{ secrets.CHECKIN_BODY_JSON }}
           ALREADY_CLAIMED_CODES: ${{ secrets.ALREADY_CLAIMED_CODES }}
         run: python autosign.py
-      - name: Remember confirmed seven-day limit
+      - name: Remember monthly pause and reason
         if: steps.sign.outputs.retry != ''
         uses: actions/upload-artifact@v4
         with:
-          name: openmusic-until-${{ steps.sign.outputs.retry }}-${{ matrix.account }}
+          name: openmusic-until-${{ steps.sign.outputs.retry }}-${{ matrix.account }}${{ steps.sign.outputs.suffix }}
           path: ${{ runner.temp }}/next-check.txt
           if-no-files-found: error
           retention-days: 32

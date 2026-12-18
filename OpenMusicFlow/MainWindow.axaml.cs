@@ -35,6 +35,7 @@ public partial class MainWindow : Window
         _login = login;
         _store = store;
         InitializeComponent();
+        ScheduleText.Text = SignSchedule.Pending;
         var warnings = new List<string>();
         var settings = _store.LoadSettings(warnings.Add);
         _accounts = _store.LoadAccounts(warnings.Add);
@@ -197,6 +198,7 @@ public partial class MainWindow : Window
                 _snapshot.Repository, StringComparison.OrdinalIgnoreCase))
         {
             _snapshot = null;
+            ScheduleText.Text = SignSchedule.Pending;
             SuccessfulAccountsMetric.Text = ConsecutiveSuccessActionDaysMetric.Text = MonthlyPointsMetric.Text = "—";
             LastSuccessfulActionMetric.Text = LastFailedActionMetric.Text = "—";
             LatestRunStateText.Text = "尚未讀取";
@@ -217,6 +219,7 @@ public partial class MainWindow : Window
 
     private void RenderDashboard(DashboardSnapshot snapshot)
     {
+        ScheduleText.Text = snapshot.Schedule;
         SuccessfulAccountsMetric.Text = snapshot.Accounts.Count(account => account.IsSuccessful).ToString();
         ConsecutiveSuccessActionDaysMetric.Text = $"{snapshot.ConsecutiveSuccessActionDays} 天";
         MonthlyPointsMetric.Text = snapshot.EstimatedMonthlyPoints.ToString("0.##");
@@ -255,7 +258,7 @@ public partial class MainWindow : Window
             ActionAccountResultsPanel.Children.Add(row);
         }
         if (snapshot.LatestRun is not null && snapshot.Accounts.Length == 0)
-            ActionAccountResultsPanel.Children.Add(new TextBlock { Text = "本次尚無帳號工作。若帳號已簽滿 7 天並確認上限，會在次月 1 日再檢查。可開啟 GitHub Actions 查看等待名單和執行進度。",
+            ActionAccountResultsPanel.Children.Add(new TextBlock { Text = "本次尚無帳號工作。暫停中的帳號會在次月 1 日再檢查。可開啟 GitHub Actions 查看等待名單和執行進度。",
                 TextWrapping = TextWrapping.Wrap, Foreground = Brush.Parse("#657084") });
     }
 

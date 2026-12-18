@@ -362,12 +362,36 @@ class TestAutosign(unittest.TestCase):
 
     def test_missing_activity_id_exit_3(self):
         c = FakeClient(base_script({
+            ("GET", "api/activity/check-in/status"): {"code": 200, "data": {
+                "authenticated": True, "today_checked_in": False}},
+        }))
+        self.assertEqual(run_with(c, BASE_ENV, {"probe": False}), 3)
+
+    def test_absent_activity_requires_confirmed_login_and_no_conflicts(self):
+        status = dict(authenticated=True, activity_available=False, today_checked_in=False)
+        for key in status:
+            self.assertFalse(autosign.no_checkin_activity({k:v for k,v in status.items() if k != key}))
+        for change in (dict(login_required=True), dict(can_check_in=True), dict(activity_id=42),
+                       dict(today_checked_in=True), dict(authenticated=False)):
+            self.assertFalse(autosign.no_checkin_activity(status | change))
+
+    def test_absent_activity_pauses_only_this_account(self):
+        c = FakeClient(base_script({
             ("GET", "api/activity/check-in/status"):
                 {"code": 200, "message": "ok",
                  "data": {"authenticated": True, "activity_available": False,
                           "today_checked_in": False}},
         }))
-        self.assertEqual(run_with(c, BASE_ENV, {"probe": False}), 3)
+        with tempfile.TemporaryDirectory() as directory, patch("autosign.datetime") as clock:
+            clock.now.return_value = datetime(2028, 2, 29, 21, tzinfo=autosign.TAIPEI)
+            output = Path(directory) / "output"
+            env = dict(COOKIE_ENV, RUNNER_TEMP=directory, GITHUB_OUTPUT=str(output))
+            self.assertEqual(run_with(c, env, {"probe": False}), 0)
+            self.assertEqual(output.read_text(), "retry=2028-03-01\nsuffix=-absent\n")
+            self.assertFalse(any(m == "POST" for m, _, _ in c.calls))
+            markers = ["openmusic-until-2028-03-01-2-absent"]
+            self.assertEqual(autosign.due_accounts([1, 2], markers, date(2028, 2, 29)), [1])
+            self.assertEqual(autosign.due_accounts([1, 2], markers, date(2028, 3, 1)), [1, 2])
 
     def test_missing_credentials_exit_1(self):
         c = FakeClient({})
